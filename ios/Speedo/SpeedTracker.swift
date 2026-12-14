@@ -119,7 +119,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             manager.requestWhenInUseAuthorization()
         case .denied, .restricted:
             status = .error
-            message = "Location access is off. Turn it on in Settings › Privacy & Security › Location Services › Speedo."
+            message = "Location access is off. Turn it on in Settings › Privacy & Security › Location Services › Lancetta."
         default:
             begin()
         }
@@ -190,7 +190,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         case .denied:
             stop()
             status = .error
-            message = "Location access is off. Turn it on in Settings › Privacy & Security › Location Services › Speedo."
+            message = "Location access is off. Turn it on in Settings › Privacy & Security › Location Services › Lancetta."
         default:
             message = e.localizedDescription
         }

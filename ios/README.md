@@ -1,4 +1,7 @@
-# Speedo for iOS
+# Lancetta for iOS
+
+The app is called Lancetta (Italian for a gauge's needle); the Xcode project and targets
+are still named Speedo internally.
 
 Native version of the GPS speedometer, with a **Live Activity**: current speed in the
 Dynamic Island and on the Lock Screen, which keeps updating while you use other apps.
@@ -19,7 +22,7 @@ an iPhone 14 Pro or later; other iPhones show the Live Activity on the Lock Scre
    - Settings › General › VPN & Device Management: trust your developer certificate
      (free accounts only).
    - Settings › Privacy & Security › Developer Mode: turn it on if iOS asks.
-5. Open Speedo, tap **Start**, allow location. Swipe home: the speed is in the
+5. Open Lancetta, tap **Start**, allow location. Swipe home: the speed is in the
    Dynamic Island. Long-press the island to expand it.
 
 With a free Apple ID the app stops launching after 7 days; press Run again to

@@ -1,6 +1,6 @@
 {
   "name": "GPS speedometer",
-  "short_name": "Speedo",
+  "short_name": "Lancetta",
   "description": "Speed, distance and heading from your phone's GPS.",
   "start_url": "./",
   "scope": "./",

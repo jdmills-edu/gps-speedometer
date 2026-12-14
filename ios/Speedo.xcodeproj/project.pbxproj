@@ -15,6 +15,7 @@
 		22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C0B78D27FECE22994A9DA5 /* ContentView.swift */; };
 		5A7630A367BD203E81EB783A /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */; };
 		5DA3E15A296ECFB68D91027F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E8CC507CCB5042684121938 /* Foundation.framework */; };
+		4B8D70D02052FB6111783A0E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */; };
 		6208F460AA79AD14651CD472 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D535A46454D0A79F8F9A2460 /* Assets.xcassets */; };
 		66891C8CD016B4ADE14D4812 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */; };
 		9BE6624A8D70193815BD9B31 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E8CC507CCB5042684121938 /* Foundation.framework */; };
@@ -64,6 +65,7 @@
 		C7C0B78D27FECE22994A9DA5 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedActivityAttributes.swift; sourceTree = "<group>"; };
 		D2A67AA1EC53D22B08EDDC6B /* Speedo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Speedo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D535A46454D0A79F8F9A2460 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -164,6 +166,7 @@
 				45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */,
 				80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */,
 				D535A46454D0A79F8F9A2460 /* Assets.xcassets */,
+				01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */,
 			);
 			name = Speedo;
 			path = Speedo;
@@ -251,6 +254,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6208F460AA79AD14651CD472 /* Assets.xcassets in Resources */,
+				4B8D70D02052FB6111783A0E /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -304,11 +308,11 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SpeedoWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Speedo Widgets";
+				INFOPLIST_KEY_CFBundleDisplayName = "Lancetta Widgets";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).speedo.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta.widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -329,7 +333,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Speedo-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Speedo;
+				INFOPLIST_KEY_CFBundleDisplayName = Lancetta;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -337,7 +341,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).speedo";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -413,7 +417,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Speedo-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Speedo;
+				INFOPLIST_KEY_CFBundleDisplayName = Lancetta;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -421,7 +425,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).speedo";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -504,11 +508,11 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SpeedoWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Speedo Widgets";
+				INFOPLIST_KEY_CFBundleDisplayName = "Lancetta Widgets";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).speedo.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta.widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

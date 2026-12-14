@@ -38,6 +38,8 @@ app_group = add_sources(proj, 'Speedo', [app])
 add_sources(proj, 'SpeedoWidgets', [ext])
 assets = app_group.new_reference('Assets.xcassets')
 app.resources_build_phase.add_file_reference(assets)
+privacy = app_group.new_reference('PrivacyInfo.xcprivacy')
+app.resources_build_phase.add_file_reference(privacy)
 
 # Embed the widget extension in the app
 app.add_dependency(ext)
@@ -60,9 +62,9 @@ common = {
 app.build_configurations.each do |c|
   c.build_settings.merge!(common).merge!(
     'PRODUCT_NAME' => '$(TARGET_NAME)',
-    'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).speedo',
+    'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta',
     'INFOPLIST_FILE' => 'Config/Speedo-Info.plist',
-    'INFOPLIST_KEY_CFBundleDisplayName' => 'Speedo',
+    'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta',
     'INFOPLIST_KEY_UIApplicationSceneManifest_Generation' => 'YES',
     'INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents' => 'YES',
     'INFOPLIST_KEY_UILaunchScreen_Generation' => 'YES',
@@ -77,9 +79,9 @@ end
 ext.build_configurations.each do |c|
   c.build_settings.merge!(common).merge!(
     'PRODUCT_NAME' => '$(TARGET_NAME)',
-    'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).speedo.widgets',
+    'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta.widgets',
     'INFOPLIST_FILE' => 'Config/SpeedoWidgets-Info.plist',
-    'INFOPLIST_KEY_CFBundleDisplayName' => 'Speedo Widgets',
+    'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta Widgets',
     'SKIP_INSTALL' => 'YES',
     'APPLICATION_EXTENSION_API_ONLY' => 'YES',
     'LD_RUNPATH_SEARCH_PATHS' => ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'],
