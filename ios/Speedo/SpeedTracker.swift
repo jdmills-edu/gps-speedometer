@@ -1,0 +1,245 @@
+import ActivityKit
+import CoreLocation
+import SwiftUI
+import UIKit
+
+enum FixStatus {
+    case notStarted, searching, good, fair, weak, stopped, error
+
+    var label: String {
+        switch self {
+        case .notStarted: return "Not started"
+        case .searching: return "Searching"
+        case .good: return "Good fix"
+        case .fair: return "Fair fix"
+        case .weak: return "Weak fix"
+        case .stopped: return "Stopped"
+        case .error: return "Error"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .good, .fair: return .green
+        case .weak, .error: return .red
+        default: return .secondary
+        }
+    }
+}
+
+/// Tracks speed and trip stats from Core Location and mirrors them into a Live Activity.
+/// Same rules as the web version: GPS speed when available, otherwise calculated from
+/// consecutive fixes; distance only counts when clearly moving with a decent fix.
+final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published private(set) var isRunning = false
+    @Published private(set) var speed: Double?          // m/s
+    @Published private(set) var maxSpeed: Double = 0    // m/s
+    @Published private(set) var distance: Double = 0    // m
+    @Published private(set) var movingTime: Double = 0  // s
+    @Published private(set) var accuracy: Double?       // m
+    @Published private(set) var course: Double?         // degrees
+    @Published private(set) var source = "--"
+    @Published private(set) var status = FixStatus.notStarted
+    @Published private(set) var message: String? = "Speed comes from your iPhone's GPS. Keep it where it can see the sky."
+    @Published var unit: SpeedUnit {
+        didSet {
+            UserDefaults.standard.set(unit.rawValue, forKey: "unit")
+            updateLiveActivity(force: true)
+        }
+    }
+
+    private let manager = CLLocationManager()
+    private var last: CLLocation?
+    private var wantsStart = false
+    private var activity: Activity<SpeedActivityAttributes>?
+    private var lastPushed: SpeedActivityAttributes.ContentState?
+    private var lastPushTime = Date.distantPast
+
+    override init() {
+        unit = SpeedUnit(rawValue: UserDefaults.standard.string(forKey: "unit") ?? "") ?? .mph
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.activityType = .automotiveNavigation
+        manager.distanceFilter = kCLDistanceFilterNone
+        manager.pausesLocationUpdatesAutomatically = false
+        // Clean up a Live Activity left behind if the app was killed mid-trip.
+        endAllActivities()
+    }
+
+    // MARK: Display helpers
+
+    var speedText: String { unit.format(speed) }
+    var maxText: String { maxSpeed > 0 ? unit.format(maxSpeed) : "--" }
+    var averageText: String { movingTime > 0 ? unit.format(distance / movingTime) : "--" }
+    var distanceText: String { unit.formatDistance(distance) + " " + unit.distanceLabel }
+    var accuracyText: String { accuracy.map { "±\(Int($0.rounded())) m" } ?? "--" }
+    var headingText: String {
+        guard let c = course else { return "--" }
+        let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        return "\(Int(c.rounded()))° \(names[Int((c / 45).rounded()) % 8])"
+    }
+
+    // MARK: Controls
+
+    func toggle() { isRunning ? stop() : start() }
+
+    func start() {
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            wantsStart = true
+            manager.requestWhenInUseAuthorization()
+        case .denied, .restricted:
+            status = .error
+            message = "Location access is off. Turn it on in Settings › Privacy & Security › Location Services › Speedo."
+        default:
+            begin()
+        }
+    }
+
+    func stop() {
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
+        isRunning = false
+        last = nil
+        speed = nil
+        course = nil
+        status = .stopped
+        UIApplication.shared.isIdleTimerDisabled = false
+        endAllActivities()
+    }
+
+    func reset() {
+        maxSpeed = 0
+        distance = 0
+        movingTime = 0
+        updateLiveActivity(force: true)
+    }
+
+    private func begin() {
+        // Keep receiving fixes (and updating the Dynamic Island) after leaving the app.
+        // Requires UIBackgroundModes = location in Info.plist.
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        manager.startUpdatingLocation()
+        isRunning = true
+        status = .searching
+        message = nil
+        UIApplication.shared.isIdleTimerDisabled = true
+        startLiveActivity()
+    }
+
+    // MARK: CLLocationManagerDelegate
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard wantsStart else { return }
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            wantsStart = false
+            begin()
+        case .denied, .restricted:
+            wantsStart = false
+            start() // shows the explanation
+        default:
+            break
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        locations.forEach(process)
+        updateLiveActivity()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        guard let e = error as? CLError else { return }
+        switch e.code {
+        case .locationUnknown:
+            status = .searching
+        case .denied:
+            stop()
+            status = .error
+            message = "Location access is off. Turn it on in Settings › Privacy & Security › Location Services › Speedo."
+        default:
+            message = e.localizedDescription
+        }
+    }
+
+    private func process(_ c: CLLocation) {
+        guard c.horizontalAccuracy >= 0 else { return }
+        accuracy = c.horizontalAccuracy
+
+        var s: Double? = c.speed >= 0 ? c.speed : nil
+        var src = s != nil ? "GPS" : "--"
+
+        if let prev = last {
+            let dt = c.timestamp.timeIntervalSince(prev.timestamp)
+            let d = c.distance(from: prev)
+            if dt > 0 {
+                if s == nil && c.horizontalAccuracy < 30 && prev.horizontalAccuracy < 30 {
+                    s = d / dt
+                    src = "Calculated"
+                }
+                if let v = s, v > 0.5, c.horizontalAccuracy < 50 {
+                    distance += d
+                    movingTime += dt
+                }
+            }
+        }
+        last = c
+
+        if let v = s, v < 0.3 { s = 0 } // squelch jitter when parked
+        speed = s
+        if let v = s, c.horizontalAccuracy < 50, v > maxSpeed { maxSpeed = v }
+        source = src
+        course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
+        status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
+    }
+
+    // MARK: Live Activity
+
+    private func currentState() -> SpeedActivityAttributes.ContentState {
+        .init(speedText: speedText,
+              maxText: maxText,
+              distanceText: unit.formatDistance(distance),
+              unit: unit.rawValue,
+              distanceUnit: unit.distanceLabel,
+              goodFix: status == .good || status == .fair)
+    }
+
+    private func startLiveActivity() {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        endAllActivities()
+        let state = currentState()
+        do {
+            activity = try Activity.request(
+                attributes: SpeedActivityAttributes(),
+                content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(60)),
+                pushType: nil)
+            lastPushed = state
+            lastPushTime = Date()
+        } catch {
+            print("Live Activity failed to start: \(error)")
+        }
+    }
+
+    /// Pushes at most about once a second, and only when a displayed value changed.
+    private func updateLiveActivity(force: Bool = false) {
+        guard let activity else { return }
+        let state = currentState()
+        guard state != lastPushed else { return }
+        guard force || Date().timeIntervalSince(lastPushTime) >= 1 else { return }
+        lastPushed = state
+        lastPushTime = Date()
+        // Marked stale if updates stop (e.g. the app was killed), so an old speed isn't trusted.
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(30))
+        Task { await activity.update(content) }
+    }
+
+    private func endAllActivities() {
+        activity = nil
+        lastPushed = nil
+        for a in Activity<SpeedActivityAttributes>.activities {
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+}

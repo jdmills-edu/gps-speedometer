@@ -1,0 +1,11 @@
+// Edit these two lines before building.
+//
+// DEVELOPMENT_TEAM: your Team ID. In Xcode: Settings › Accounts › (your Apple ID) ›
+// the team's ID, or leave empty and pick the team on each target's
+// Signing & Capabilities tab instead.
+//
+// BUNDLE_ID_PREFIX: any reverse-DNS prefix that is unique to you, e.g. com.yourname.
+// The app becomes <prefix>.speedo and the widget <prefix>.speedo.widgets.
+
+DEVELOPMENT_TEAM =
+BUNDLE_ID_PREFIX = com.example
