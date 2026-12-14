@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Speedo">
+<meta name="apple-mobile-web-app-title" content="Lancetta">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -43,14 +43,30 @@ h1{font:600 18px/1.1 "Inter Tight",sans-serif;margin:0}
 .controls{flex:none;display:grid;gap:8px}
 .row{display:flex;gap:10px}.row button{flex:1;min-height:52px}
 #go{background:var(--red);color:#fff;border-color:var(--red)}
+.accel{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 12px 9px;display:grid;gap:4px}
+.atop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.seg button{min-height:36px;border:0;border-radius:0;padding:0 12px;font-size:14px;background:transparent;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.aval{font:700 clamp(24px,7.5vw,32px)/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amid{height:20px;display:flex;align-items:center;font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gbar{position:relative;width:100%;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.gbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--dim)}
+#gFill{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--ok)}
+#gFill.brake{background:var(--red)}
+.asub{display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.3;color:var(--dim);white-space:nowrap}
+.asub b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
 #msg{font-size:12px;line-height:1.35;color:var(--dim);margin:0;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Short screens (landscape phone): dial on the left, everything else on the right. */
 @media (orientation:landscape) and (max-height:540px){
-  main{max-width:none;display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:auto 1fr auto;gap:8px 12px}
+  main{max-width:none;display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:auto auto 1fr auto;gap:8px 12px}
   header{grid-column:1/-1}
-  .dial{grid-row:2/4}
-  .grid{align-self:start}
-  .controls{align-self:end}
+  .dial{grid-column:1;grid-row:2/5}
+  .accel{grid-column:2;grid-row:2}
+  .grid{grid-column:2;grid-row:3;align-self:start}
+  .controls{grid-column:2;grid-row:4;align-self:end}
+  #msg{-webkit-line-clamp:1}
   #speed{font-size:clamp(64px,min(26vw,48dvh),220px)}
 }
 </style>
@@ -63,6 +79,24 @@ h1{font:600 18px/1.1 "Inter Tight",sans-serif;margin:0}
   <section class="dial" aria-live="polite">
     <div id="speed">--</div>
     <div id="unit"><button id="unitBtn" aria-label="Switch units">mph</button></div>
+  </section>
+
+  <section class="accel" aria-label="Acceleration">
+    <div class="atop">
+      <div class="seg" role="group" aria-label="Acceleration display">
+        <button id="modeG" aria-pressed="true">Live g</button>
+        <button id="modeT" aria-pressed="false">0–60</button>
+      </div>
+      <b class="aval" id="aval">--</b>
+    </div>
+    <div id="gView">
+      <div class="amid"><div class="gbar" aria-hidden="true"><i id="gFill"></i></div></div>
+      <div class="asub"><span>Peak accel <b id="gUp">--</b></span><span>Peak braking <b id="gDown">--</b></span></div>
+    </div>
+    <div id="tView" hidden>
+      <div class="amid" id="tNote" aria-live="polite">Stop to arm</div>
+      <div class="asub"><span>Last <b id="tLast">--</b></span><span>Best <b id="tBest">--</b></span></div>
+    </div>
   </section>
 
   <section class="grid">
@@ -83,6 +117,7 @@ h1{font:600 18px/1.1 "Inter Tight",sans-serif;margin:0}
   </section>
 </main>
 
+<script src="accel.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -94,6 +129,9 @@ try { const u = localStorage.getItem('gpsUnit'); if (UNITS[u]) unit = u; } catch
 let watchId = null, wakeLock = null, last = null;
 let trip = {max:0, dist:0, movingTime:0};
 let cur = null; // m/s
+const gm = new Accel.GMeter(), lt = new Accel.LaunchTimer();
+let mode = 'g'; // 'g' = live g-meter, 't' = 0–60 timer
+try { if (localStorage.getItem('gpsAccelMode') === 't') mode = 't'; } catch(e) {}
 
 const setStatus = (txt, cls) => { $('stxt').textContent = txt; $('dot').className = cls || ''; };
 const fmt = (ms) => { const v = ms * UNITS[unit].f; return v < 10 && unit === 'm/s' ? v.toFixed(1) : Math.round(v).toString(); };
@@ -105,6 +143,43 @@ function render(){
   $('max').textContent = trip.max ? fmt(trip.max) : '--';
   $('avg').textContent = trip.movingTime > 0 ? fmt(trip.dist / trip.movingTime) : '--';
   $('dist').textContent = (trip.dist / UNITS[unit].d).toFixed(2) + ' ' + UNITS[unit].dl;
+  renderAccel();
+}
+
+function timerNote(){
+  if (watchId == null) return 'Press Start, then stop to arm';
+  switch (lt.state) {
+    case 'armed': return 'Armed: go when ready';
+    case 'running': return 'Timing ' + lt.target.label + '…';
+    case 'done': return (lt.newBest ? 'New best! ' : '') + 'Stop to go again';
+    case 'aborted': return lt.note + '. Stop to try again';
+    default: return 'Come to a stop to arm';
+  }
+}
+
+function renderAccel(){
+  lt.setTarget(Accel.targetFor(unit));
+  $('modeT').textContent = lt.target.short;
+  $('modeG').setAttribute('aria-pressed', mode === 'g');
+  $('modeT').setAttribute('aria-pressed', mode === 't');
+  $('gView').hidden = mode !== 'g';
+  $('tView').hidden = mode !== 't';
+  if (mode === 'g') {
+    const g = gm.g, w = g == null ? 0 : Math.min(Math.abs(g) / 0.5, 1) * 50; // full scale ±0.5 g
+    $('aval').textContent = Accel.fmtG(g);
+    $('gFill').style.width = w + '%';
+    $('gFill').style.left = (g < 0 ? 50 - w : 50) + '%';
+    $('gFill').className = g < 0 ? 'brake' : '';
+    $('gUp').textContent = gm.up > 0 ? Accel.fmtG(gm.up) : '--';
+    $('gDown').textContent = gm.down < 0 ? Accel.fmtG(gm.down) : '--';
+  } else {
+    const r = lt.result();
+    $('aval').textContent = lt.state === 'running' ? Accel.fmtTime(Math.max(0, Date.now() / 1000 - lt.launch))
+      : lt.state === 'done' ? Accel.fmtTime(r.last) : lt.state === 'armed' ? Accel.fmtTime(0) : '--';
+    $('tNote').textContent = timerNote();
+    $('tLast').textContent = Accel.fmtTime(r.last);
+    $('tBest').textContent = Accel.fmtTime(r.best);
+  }
 }
 
 function hav(a, b){
@@ -130,6 +205,12 @@ function onPos(p){
     }
   }
   last = {c:{latitude:c.latitude, longitude:c.longitude, accuracy:c.accuracy}, t};
+
+  // Acceleration works on the raw speed (before the parked squelch) and the fix's own time.
+  const good = c.accuracy < 50, doppler = source === 'GPS';
+  if (doppler && good) gm.add(t / 1000, s); else gm.drop();
+  lt.setTarget(Accel.targetFor(unit));
+  lt.update(t / 1000, s, doppler, good);
 
   if (s != null && s < 0.3) s = 0; // squelch GPS jitter when parked
   cur = s;
@@ -163,13 +244,18 @@ function start(){
 function stop(){
   if (watchId != null) navigator.geolocation.clearWatch(watchId);
   watchId = null; last = null; cur = null;
+  gm.drop(); lt.stop();
   try { wakeLock && wakeLock.release(); } catch(e) {}
   wakeLock = null;
   setStatus('Stopped'); $('go').textContent = 'Start'; render();
 }
 
 $('go').addEventListener('click', () => watchId == null ? start() : stop());
-$('reset').addEventListener('click', () => { trip = {max:0, dist:0, movingTime:0}; render(); });
+$('reset').addEventListener('click', () => { trip = {max:0, dist:0, movingTime:0}; gm.resetPeaks(); lt.clearResults(); render(); });
+const setMode = m => { mode = m; try { localStorage.setItem('gpsAccelMode', m); } catch(e) {} renderAccel(); };
+$('modeG').addEventListener('click', () => setMode('g'));
+$('modeT').addEventListener('click', () => setMode('t'));
+setInterval(() => { if (mode === 't' && lt.state === 'running') renderAccel(); }, 100); // tick the running clock
 $('unitBtn').addEventListener('click', () => {
   unit = ORDER[(ORDER.indexOf(unit) + 1) % ORDER.length];
   try { localStorage.setItem('gpsUnit', unit); } catch(e) {}

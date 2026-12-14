@@ -8,6 +8,9 @@ struct SpeedoApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(tracker)
+            #if DEBUG
+                .onAppear { DemoDrive.startIfRequested(tracker) }
+            #endif
         }
     }
 }
