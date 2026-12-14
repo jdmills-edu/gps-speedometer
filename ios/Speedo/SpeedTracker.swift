@@ -222,12 +222,15 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
     }
 
-    /// Pushes at most about once a second, and only when a displayed value changed.
+    /// Pushes at most about once a second, and only when a displayed value changed,
+    /// plus a refresh every 10 s while fixes keep arriving so the 30 s stale date
+    /// doesn't lapse when nothing changes (e.g. stopped at a light).
     private func updateLiveActivity(force: Bool = false) {
         guard let activity else { return }
         let state = currentState()
-        guard state != lastPushed else { return }
-        guard force || Date().timeIntervalSince(lastPushTime) >= 1 else { return }
+        let sinceLast = Date().timeIntervalSince(lastPushTime)
+        guard state != lastPushed || sinceLast >= 10 else { return }
+        guard force || sinceLast >= 1 else { return }
         lastPushed = state
         lastPushTime = Date()
         // Marked stale if updates stop (e.g. the app was killed), so an old speed isn't trusted.

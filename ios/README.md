@@ -37,7 +37,8 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
 
 - Location keeps running in the background (blue location pill in the status bar)
   until you tap **Stop**. That is what keeps the island updating.
-- The Live Activity updates at most once a second, and only when a shown number changes.
+- The Live Activity updates at most once a second, when a shown number changes, and
+  every 10 seconds otherwise so it doesn't go stale while you're stopped.
 - If the app is killed, the island shows `--` after 30 seconds instead of a stale speed,
   and the next launch cleans it up.
 
