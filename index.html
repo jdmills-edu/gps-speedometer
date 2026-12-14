@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16191c">
+<title>GPS speedometer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#0d0f11);--ink:light-dark(#0d0f11,#f2f4f5);--dim:light-dark(#56606a,#8b949c);--line:light-dark(#b9c2c9,#2a2f34);--red:#e8251a;--ok:light-dark(#1f7a3d,#4cd27a)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none}
+button{font:600 16px/1 "Inter Tight",Inter,sans-serif;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 18px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:560px;margin:0 auto;padding:16px;display:grid;gap:14px;min-height:100%;grid-template-rows:auto 1fr auto auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font:600 20px/1.1 "Inter Tight",sans-serif;margin:0}
+#status{font-size:14px;color:var(--dim);display:flex;align-items:center;gap:8px}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
+#dot.ok{background:var(--ok)}#dot.bad{background:var(--red)}
+.dial{background:var(--panel);border:1px solid var(--line);border-radius:24px;display:grid;place-items:center;align-content:center;padding:28px 16px;text-align:center;min-height:52vh}
+#speed{font:700 clamp(120px,42vw,220px)/.9 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#unit{font:600 22px/1 "Inter Tight",sans-serif;color:var(--dim);margin-top:10px}
+#unit button{min-height:44px;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cell{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.cell b{display:block;font:600 28px/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.cell span{font-size:13px;color:var(--dim)}
+.row{display:flex;gap:10px}.row button{flex:1}
+#go{background:var(--red);color:#fff;border-color:var(--red)}
+#msg{font-size:14px;color:var(--dim);margin:0;text-align:center}
+</style>
+<main>
+  <header>
+    <h1>GPS speedometer</h1>
+    <div id="status"><span id="dot"></span><span id="stxt">Not started</span></div>
+  </header>
+
+  <section class="dial" aria-live="polite">
+    <div id="speed">--</div>
+    <div id="unit"><button id="unitBtn" aria-label="Switch units">mph</button></div>
+  </section>
+
+  <section class="grid">
+    <div class="cell"><span>Max</span><b id="max">--</b></div>
+    <div class="cell"><span>Average (moving)</span><b id="avg">--</b></div>
+    <div class="cell"><span>Distance</span><b id="dist">--</b></div>
+    <div class="cell"><span>GPS accuracy</span><b id="acc">--</b></div>
+    <div class="cell"><span>Heading</span><b id="hdg">--</b></div>
+    <div class="cell"><span>Speed source</span><b id="src">--</b></div>
+  </section>
+
+  <section>
+    <div class="row">
+      <button id="go">Start</button>
+      <button id="reset">Reset trip</button>
+    </div>
+    <p id="msg">Speed comes from the iPhone's GPS (Core Location via Safari). Keep the phone where it can see the sky.</p>
+  </section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const UNITS = {mph:{f:2.236936,d:1609.344,dl:'mi'}, 'km/h':{f:3.6,d:1000,dl:'km'}, 'm/s':{f:1,d:1000,dl:'km'}};
+const ORDER = ['mph','km/h','m/s'];
+let unit = 'mph';
+try { const u = localStorage.getItem('gpsUnit'); if (UNITS[u]) unit = u; } catch(e) {}
+
+let watchId = null, wakeLock = null, last = null;
+let trip = {max:0, dist:0, movingTime:0};
+let cur = null; // m/s
+
+const setStatus = (txt, cls) => { $('stxt').textContent = txt; $('dot').className = cls || ''; };
+const fmt = (ms) => { const v = ms * UNITS[unit].f; return v < 10 && unit === 'm/s' ? v.toFixed(1) : Math.round(v).toString(); };
+const compass = d => ['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
+
+function render(){
+  $('unitBtn').textContent = unit;
+  $('speed').textContent = cur == null ? '--' : fmt(cur);
+  $('max').textContent = trip.max ? fmt(trip.max) : '--';
+  $('avg').textContent = trip.movingTime > 0 ? fmt(trip.dist / trip.movingTime) : '--';
+  $('dist').textContent = (trip.dist / UNITS[unit].d).toFixed(2) + ' ' + UNITS[unit].dl;
+}
+
+function hav(a, b){
+  const R = 6371008.8, r = x => x * Math.PI / 180;
+  const dLat = r(b.latitude - a.latitude), dLon = r(b.longitude - a.longitude);
+  const h = Math.sin(dLat/2)**2 + Math.cos(r(a.latitude)) * Math.cos(r(b.latitude)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function onPos(p){
+  const c = p.coords, t = p.timestamp;
+  $('acc').textContent = '±' + Math.round(c.accuracy) + ' m';
+  let s = null, source = '--';
+  if (c.speed != null && c.speed >= 0) { s = c.speed; source = 'GPS'; }
+
+  if (last) {
+    const dt = (t - last.t) / 1000;
+    const d = hav(last.c, c);
+    if (dt > 0) {
+      if (s == null && c.accuracy < 30 && last.c.accuracy < 30) { s = d / dt; source = 'Calculated'; }
+      // only count distance when we are clearly moving and the fix is decent
+      if (s != null && s > 0.5 && c.accuracy < 50) { trip.dist += d; trip.movingTime += dt; }
+    }
+  }
+  last = {c:{latitude:c.latitude, longitude:c.longitude, accuracy:c.accuracy}, t};
+
+  if (s != null && s < 0.3) s = 0; // squelch GPS jitter when parked
+  cur = s;
+  if (s != null && c.accuracy < 50 && s > trip.max) trip.max = s;
+
+  $('src').textContent = source;
+  $('hdg').textContent = (c.heading != null && c.heading >= 0 && s > 0.5) ? Math.round(c.heading) + '° ' + compass(c.heading) : '--';
+  setStatus(c.accuracy < 20 ? 'Good fix' : c.accuracy < 50 ? 'Fair fix' : 'Weak fix', c.accuracy < 50 ? 'ok' : 'bad');
+  render();
+}
+
+function onErr(e){
+  const m = {1:'Location permission denied. Allow it in Settings › Privacy › Location Services › Safari Websites.',2:'Position unavailable. Try somewhere with a clear view of the sky.',3:'Waiting for GPS…'}[e.code] || e.message;
+  setStatus(e.code === 3 ? 'Searching' : 'Error', e.code === 3 ? '' : 'bad');
+  $('msg').textContent = m;
+}
+
+async function keepAwake(){
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+}
+
+function start(){
+  if (!('geolocation' in navigator)) { $('msg').textContent = 'This browser has no geolocation.'; return; }
+  if (!window.isSecureContext) { $('msg').textContent = 'Location needs HTTPS. Serve this page over https:// (or localhost).'; setStatus('Not secure','bad'); return; }
+  watchId = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+  keepAwake();
+  setStatus('Searching');
+  $('go').textContent = 'Stop';
+}
+
+function stop(){
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; last = null; cur = null;
+  try { wakeLock && wakeLock.release(); } catch(e) {}
+  wakeLock = null;
+  setStatus('Stopped'); $('go').textContent = 'Start'; render();
+}
+
+$('go').addEventListener('click', () => watchId == null ? start() : stop());
+$('reset').addEventListener('click', () => { trip = {max:0, dist:0, movingTime:0}; render(); });
+$('unitBtn').addEventListener('click', () => {
+  unit = ORDER[(ORDER.indexOf(unit) + 1) % ORDER.length];
+  try { localStorage.setItem('gpsUnit', unit); } catch(e) {}
+  render();
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && watchId != null) keepAwake(); });
+
+render();
+}
+</script>
+</body>
+</html>
