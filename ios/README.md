@@ -36,8 +36,10 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
 | `Speedo/ContentView.swift` | The app screen |
 | `Speedo/Acceleration.swift` | Live g-meter and 0–60 timer (same rules as `accel.js` in the web app) |
 | `Speedo/DemoDrive.swift` | Debug builds only: a made-up drive for checking the screen in the Simulator |
-| `SpeedoWidgets/SpeedLiveActivity.swift` | Dynamic Island (compact, minimal, expanded) and Lock Screen views |
-| `Shared/SpeedActivityAttributes.swift` | Data passed to the Live Activity, unit conversions |
+| `Speedo/IslandGallery.swift` | Debug builds only: pictures of the Live Activity in every state (see below) |
+| `SpeedoWidgets/SpeedLiveActivity.swift` | Puts the island views into the Dynamic Island (compact, minimal, expanded) and on the Lock Screen |
+| `Shared/IslandViews.swift` | The Live Activity's look: colours, gauge, g readout, 0–60 readout, speed bar |
+| `Shared/SpeedActivityAttributes.swift` | Data passed to the Live Activity, unit conversions, gauge levels |
 | `Config/*.plist` | Location permission text, background location mode, Live Activities support, widget extension point |
 
 - Location keeps running in the background (blue location pill in the status bar)
@@ -46,6 +48,42 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
   every 10 seconds otherwise so it doesn't go stale while you're stopped.
 - If the app is killed, the island shows `--` after 30 seconds instead of a stale speed,
   and the next launch cleans it up.
+
+## The Dynamic Island
+
+Speed and acceleration each have their own part of the island, so they never get mixed up:
+
+- **Speed** colours the gauge arc, the unit, the speed bar, the island's outline and the
+  Lock Screen banner, running cool to hot: cyan when slow, then green, yellow, orange,
+  red, and magenta past 90 mph. The gauge's full scale is 100 mph (160 km/h, 45 m/s).
+  The speed number itself stays white.
+- **Acceleration** shows as chevrons and the g reading: green and pointing up when
+  speeding up, red and pointing down when braking, two chevrons past 0.4 g, a dot when
+  steady. Shapes as well as colours, so it reads without colour vision.
+- **Compact** (the usual pill): the gauge arc with the chevrons in it, and the speed.
+- **Expanded** (long-press): speed, live g (or the 0–60 timer), a speed bar with a tick
+  at the trip's top speed, and max speed, distance and a trip clock.
+- **0–60**, when the app's panel is on 0–60: a checkered flag when armed, a stopwatch
+  and a running clock during the run, and when you hit 60 the island expands with the
+  time and a chime, gold with a trophy for a new best.
+- No GPS, or no update for 30 seconds: everything goes grey and shows `--`.
+
+The island only redraws when the app sends an update (about once a second), so it
+can't animate between updates; the run clock and trip clock are the exception, as iOS
+counts those itself. Speed and g are sent as whole-number levels (a 20-step gauge and
+0.05 g steps, reading 0 within ±0.05 g) so GPS noise doesn't trigger an update every
+second while parked.
+
+The Simulator can't screenshot the Dynamic Island, so a Debug build can draw every
+state in island-shaped mock-ups and save them as PNGs:
+
+```sh
+SIMCTL_CHILD_SPEEDO_ISLAND_GALLERY=1 xcrun simctl launch booted <bundle id>
+open "$(xcrun simctl get_app_container booted <bundle id> data)/Documents/island-gallery"
+```
+
+The mock-ups use the real views but only approximate the system's spacing; check the
+real thing on a phone.
 
 ## Acceleration
 

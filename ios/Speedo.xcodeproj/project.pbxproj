@@ -14,6 +14,9 @@
 		2103F56C9546DCC110A624E3 /* SpeedoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */; };
 		22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C0B78D27FECE22994A9DA5 /* ContentView.swift */; };
 		5A7630A367BD203E81EB783A /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */; };
+		CD1BED7D4F311A260FABCCE3 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC92C89B402480A598ACCBB /* IslandViews.swift */; };
+		72D5E7B891E7F590BBE10DF7 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC92C89B402480A598ACCBB /* IslandViews.swift */; };
+		43453948E1673019569D906A /* IslandGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA1853D1DD72EC43DCAB9F27 /* IslandGallery.swift */; };
 		5DA3E15A296ECFB68D91027F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E8CC507CCB5042684121938 /* Foundation.framework */; };
 		4B8D70D02052FB6111783A0E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */; };
 		6208F460AA79AD14651CD472 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D535A46454D0A79F8F9A2460 /* Assets.xcassets */; };
@@ -61,6 +64,8 @@
 		9552297CEAE2CC7F74B397DA /* SpeedLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedLiveActivity.swift; sourceTree = "<group>"; };
 		9E8CC507CCB5042684121938 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
+		1EC92C89B402480A598ACCBB /* IslandViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandViews.swift; sourceTree = "<group>"; };
+		BA1853D1DD72EC43DCAB9F27 /* IslandGallery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandGallery.swift; sourceTree = "<group>"; };
 		C48F9064F5F0141AB0EA728B /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		C7C0B78D27FECE22994A9DA5 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedActivityAttributes.swift; sourceTree = "<group>"; };
@@ -123,6 +128,7 @@
 			isa = PBXGroup;
 			children = (
 				BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */,
+				1EC92C89B402480A598ACCBB /* IslandViews.swift */,
 				D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */,
 			);
 			name = Shared;
@@ -162,6 +168,7 @@
 			children = (
 				C5302D020516D981FF375402 /* Acceleration.swift */,
 				144F6B522F4D65DB04CA0612 /* DemoDrive.swift */,
+				BA1853D1DD72EC43DCAB9F27 /* IslandGallery.swift */,
 				C7C0B78D27FECE22994A9DA5 /* ContentView.swift */,
 				45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */,
 				80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */,
@@ -266,6 +273,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5A7630A367BD203E81EB783A /* Colors.swift in Sources */,
+				72D5E7B891E7F590BBE10DF7 /* IslandViews.swift in Sources */,
 				C4F82586F4AF77D1FB0DCF91 /* SpeedActivityAttributes.swift in Sources */,
 				BD59CA3AB788546BD87A4AC8 /* SpeedLiveActivity.swift in Sources */,
 				0788F4E6D6279105633766DE /* SpeedoWidgetsBundle.swift in Sources */,
@@ -277,9 +285,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				66891C8CD016B4ADE14D4812 /* Colors.swift in Sources */,
+				CD1BED7D4F311A260FABCCE3 /* IslandViews.swift in Sources */,
 				A529C3B960455C7595292128 /* SpeedActivityAttributes.swift in Sources */,
 				21FD1FE38A31513039107408 /* Acceleration.swift in Sources */,
 				7DA09557278982FC43850FFF /* DemoDrive.swift in Sources */,
+				43453948E1673019569D906A /* IslandGallery.swift in Sources */,
 				22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */,
 				0F92E6F5B547A787201C0AC3 /* SpeedTracker.swift in Sources */,
 				2103F56C9546DCC110A624E3 /* SpeedoApp.swift in Sources */,
