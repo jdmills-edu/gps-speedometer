@@ -44,8 +44,14 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published var unit: SpeedUnit {
         didSet {
             UserDefaults.standard.set(unit.rawValue, forKey: "unit")
+            launchTimer.setTarget(unit.launchTarget)
             updateLiveActivity(force: true)
         }
+    }
+    @Published private(set) var gMeter = GMeter()
+    @Published private(set) var launchTimer = LaunchTimer()
+    @Published var accelMode: AccelMode {
+        didSet { UserDefaults.standard.set(accelMode.rawValue, forKey: "accelMode") }
     }
 
     private let manager = CLLocationManager()
@@ -57,7 +63,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     override init() {
         unit = SpeedUnit(rawValue: UserDefaults.standard.string(forKey: "unit") ?? "") ?? .mph
+        accelMode = AccelMode(rawValue: UserDefaults.standard.string(forKey: "accelMode") ?? "") ?? .liveG
         super.init()
+        launchTimer.setTarget(unit.launchTarget)
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.activityType = .automotiveNavigation
@@ -78,6 +86,26 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         guard let c = course else { return "--" }
         let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
         return "\(Int(c.rounded()))° \(names[Int((c / 45).rounded()) % 8])"
+    }
+
+    var timerNote: String {
+        guard isRunning else { return "Press Start, then stop to arm" }
+        switch launchTimer.state {
+        case .armed: return "Armed: go when ready"
+        case .running: return "Timing \(launchTimer.target.label)…"
+        case .done: return (launchTimer.newBest ? "New best! " : "") + "Stop to go again"
+        case .aborted: return "\(launchTimer.note). Stop to try again"
+        case .waiting: return "Come to a stop to arm"
+        }
+    }
+
+    func timerText(at now: Date) -> String {
+        switch launchTimer.state {
+        case .running: return AccelFormat.time(max(0, now.timeIntervalSinceReferenceDate - launchTimer.launch))
+        case .done: return AccelFormat.time(launchTimer.result.last)
+        case .armed: return AccelFormat.time(0)
+        case .waiting, .aborted: return "--"
+        }
     }
 
     // MARK: Controls
@@ -106,6 +134,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         course = nil
         status = .stopped
         UIApplication.shared.isIdleTimerDisabled = false
+        gMeter.drop()
+        launchTimer.stop()
         endAllActivities()
     }
 
@@ -113,6 +143,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         maxSpeed = 0
         distance = 0
         movingTime = 0
+        gMeter.resetPeaks()
+        launchTimer.clearResults()
         updateLiveActivity(force: true)
     }
 
@@ -187,6 +219,13 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
         last = c
 
+        // Acceleration works on the raw speed (before the parked squelch) and the fix's own time.
+        let t = c.timestamp.timeIntervalSinceReferenceDate
+        let good = c.horizontalAccuracy < 50
+        let doppler = src == "GPS"
+        if doppler, good, let v = s { gMeter.add(t: t, v: v) } else { gMeter.drop() }
+        launchTimer.update(t: t, v: s, doppler: doppler, good: good)
+
         if let v = s, v < 0.3 { s = 0 } // squelch jitter when parked
         speed = s
         if let v = s, c.horizontalAccuracy < 50, v > maxSpeed { maxSpeed = v }
@@ -245,4 +284,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             Task { await a.end(nil, dismissalPolicy: .immediate) }
         }
     }
+}
+
+extension SpeedUnit {
+    /// 0–60 mph in mph, 0–100 km/h otherwise.
+    var launchTarget: LaunchTarget { self == .mph ? .mph60 : .kmh100 }
 }

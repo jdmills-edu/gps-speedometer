@@ -31,6 +31,8 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
 | --- | --- |
 | `Speedo/SpeedTracker.swift` | Core Location, trip stats (same rules as the web app), starts, updates and ends the Live Activity |
 | `Speedo/ContentView.swift` | The app screen |
+| `Speedo/Acceleration.swift` | Live g-meter and 0–60 timer (same rules as `accel.js` in the web app) |
+| `Speedo/DemoDrive.swift` | Debug builds only: a made-up drive for checking the screen in the Simulator |
 | `SpeedoWidgets/SpeedLiveActivity.swift` | Dynamic Island (compact, minimal, expanded) and Lock Screen views |
 | `Shared/SpeedActivityAttributes.swift` | Data passed to the Live Activity, unit conversions |
 | `Config/*.plist` | Location permission text, background location mode, Live Activities support, widget extension point |
@@ -41,6 +43,32 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
   every 10 seconds otherwise so it doesn't go stale while you're stopped.
 - If the app is killed, the island shows `--` after 30 seconds instead of a stale speed,
   and the next launch cleans it up.
+
+## Acceleration
+
+The panel under the speed switches between two views (the choice is remembered):
+
+- **Live g** (the default): how hard you're speeding up or braking, in g, with peak
+  acceleration and peak braking for the trip. It's the slope of GPS speed over the last
+  2.5 seconds, so it lags about a second and doesn't care how the phone is mounted.
+- **0–60** (0–100 km/h in km/h or m/s): come to a stop to arm it, then drive off. It
+  shows the last and best times. The launch and the 60 mph crossing are interpolated
+  between fixes, but with one GPS fix a second expect the time to be good to a few
+  tenths, not to a drag strip's hundredths. A run is dropped if you slow down, take
+  more than 30 seconds, or GPS weakens.
+
+Both work from the GPS's own speed reading, and ignore any jump no car could make
+(more than 1.5 g between fixes). **Reset trip** clears the peaks and times.
+
+To see it without driving, run a Debug build in the Simulator with the demo drive:
+
+```sh
+xcrun simctl privacy booted grant location-always <bundle id>
+xcrun simctl location booted clear
+SIMCTL_CHILD_SPEEDO_DEMO=1 SIMCTL_CHILD_SPEEDO_ACCEL=t xcrun simctl launch booted <bundle id>
+```
+
+`SPEEDO_ACCEL` is `g` for Live g or `t` for the timer.
 
 ## Adding files
 

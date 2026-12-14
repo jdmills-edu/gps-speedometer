@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		0788F4E6D6279105633766DE /* SpeedoWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9246439D729BF1A3815B6E2D /* SpeedoWidgetsBundle.swift */; };
+		21FD1FE38A31513039107408 /* Acceleration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5302D020516D981FF375402 /* Acceleration.swift */; };
+		7DA09557278982FC43850FFF /* DemoDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144F6B522F4D65DB04CA0612 /* DemoDrive.swift */; };
 		0F92E6F5B547A787201C0AC3 /* SpeedTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */; };
 		2103F56C9546DCC110A624E3 /* SpeedoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */; };
 		22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C0B78D27FECE22994A9DA5 /* ContentView.swift */; };
@@ -48,6 +50,8 @@
 
 /* Begin PBXFileReference section */
 		21F7FC9053707139C813F267 /* SpeedoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SpeedoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C5302D020516D981FF375402 /* Acceleration.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Acceleration.swift; sourceTree = "<group>"; };
+		144F6B522F4D65DB04CA0612 /* DemoDrive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DemoDrive.swift; sourceTree = "<group>"; };
 		45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedTracker.swift; sourceTree = "<group>"; };
 		5C42B212EA90EC8222CDEED4 /* SpeedoWidgets-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "SpeedoWidgets-Info.plist"; sourceTree = "<group>"; };
 		80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedoApp.swift; sourceTree = "<group>"; };
@@ -154,6 +158,8 @@
 		D664887A7787DAE3D5B3DBC0 /* Speedo */ = {
 			isa = PBXGroup;
 			children = (
+				C5302D020516D981FF375402 /* Acceleration.swift */,
+				144F6B522F4D65DB04CA0612 /* DemoDrive.swift */,
 				C7C0B78D27FECE22994A9DA5 /* ContentView.swift */,
 				45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */,
 				80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */,
@@ -268,6 +274,8 @@
 			files = (
 				66891C8CD016B4ADE14D4812 /* Colors.swift in Sources */,
 				A529C3B960455C7595292128 /* SpeedActivityAttributes.swift in Sources */,
+				21FD1FE38A31513039107408 /* Acceleration.swift in Sources */,
+				7DA09557278982FC43850FFF /* DemoDrive.swift in Sources */,
 				22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */,
 				0F92E6F5B547A787201C0AC3 /* SpeedTracker.swift in Sources */,
 				2103F56C9546DCC110A624E3 /* SpeedoApp.swift in Sources */,

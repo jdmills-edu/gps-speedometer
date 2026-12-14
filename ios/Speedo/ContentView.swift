@@ -2,61 +2,37 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var t: SpeedTracker
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
-        VStack(spacing: 10) {
-            header
-
-            VStack(spacing: 10) {
-                Text(t.speedText)
-                    .font(.system(size: 220, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.3)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: t.speedText)
-                Button(t.unit.rawValue) { t.unit = t.unit.next }
-                    .font(.title3.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .tint(.secondary)
-                    .accessibilityLabel("Units: \(t.unit.rawValue). Tap to switch.")
-            }
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Panel())
-
-            LazyVGrid(columns: columns, spacing: 8) {
-                Stat(label: "Max", value: t.maxText)
-                Stat(label: "Average", value: t.averageText)
-                Stat(label: "Distance", value: t.distanceText)
-                Stat(label: "Accuracy", value: t.accuracyText)
-                Stat(label: "Heading", value: t.headingText)
-                Stat(label: "Source", value: t.source)
-            }
-
-            HStack(spacing: 10) {
-                Button(action: t.toggle) {
-                    Text(t.isRunning ? "Stop" : "Start").frame(maxWidth: .infinity)
+        Group {
+            if verticalSize == .compact {
+                // Landscape phone: speed on the left, everything else on the right.
+                VStack(spacing: 8) {
+                    header
+                    HStack(spacing: 12) {
+                        speedPanel
+                        VStack(spacing: 8) {
+                            AccelPanel()
+                            stats
+                            Spacer(minLength: 0)
+                            controls
+                            message(lines: 1)
+                        }
+                        .frame(maxWidth: 420)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.speedoRed)
-
-                Button(action: t.reset) {
-                    Text("Reset trip").frame(maxWidth: .infinity)
+            } else {
+                VStack(spacing: 10) {
+                    header
+                    speedPanel
+                    AccelPanel()
+                    stats
+                    controls
+                    message(lines: 3)
                 }
-                .buttonStyle(.bordered)
-                .tint(.primary)
-            }
-            .controlSize(.large)
-            .font(.headline)
-
-            if let m = t.message {
-                Text(m)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
             }
         }
         .padding(.horizontal, 14)
@@ -71,6 +47,173 @@ struct ContentView: View {
             Circle().fill(t.status.color).frame(width: 10, height: 10)
             Text(t.status.label).font(.subheadline).foregroundStyle(.secondary)
         }
+    }
+
+    private var speedPanel: some View {
+        VStack(spacing: 10) {
+            Text(t.speedText)
+                .font(.system(size: 220, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.3)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: t.speedText)
+            Button(t.unit.rawValue) { t.unit = t.unit.next }
+                .font(.title3.weight(.semibold))
+                .buttonStyle(.bordered)
+                .tint(.secondary)
+                .accessibilityLabel("Units: \(t.unit.rawValue). Tap to switch.")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Panel())
+    }
+
+    private var stats: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            Stat(label: "Max", value: t.maxText)
+            Stat(label: "Average", value: t.averageText)
+            Stat(label: "Distance", value: t.distanceText)
+            Stat(label: "Accuracy", value: t.accuracyText)
+            Stat(label: "Heading", value: t.headingText)
+            Stat(label: "Source", value: t.source)
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            Button(action: t.toggle) {
+                Text(t.isRunning ? "Stop" : "Start").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.speedoRed)
+
+            Button(action: t.reset) {
+                Text("Reset trip").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.primary)
+        }
+        .controlSize(.large)
+        .font(.headline)
+    }
+
+    @ViewBuilder
+    private func message(lines: Int) -> some View {
+        if let m = t.message {
+            Text(m)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(lines)
+        }
+    }
+}
+
+/// Live g-meter or 0–60 timer, switched with the segmented control.
+private struct AccelPanel: View {
+    @EnvironmentObject private var t: SpeedTracker
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Picker("Acceleration display", selection: $t.accelMode) {
+                    Text("Live g").tag(AccelMode.liveG)
+                    Text(t.launchTimer.target.short).tag(AccelMode.launch)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                Spacer(minLength: 8)
+                value
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+
+            Group {
+                if t.accelMode == .liveG {
+                    GBar(g: t.gMeter.current)
+                } else {
+                    Text(t.timerNote)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20, alignment: .leading)
+
+            HStack {
+                if t.accelMode == .liveG {
+                    SmallStat(label: "Peak accel", value: t.gMeter.peakAccel > 0 ? AccelFormat.g(t.gMeter.peakAccel) : "--")
+                    Spacer()
+                    SmallStat(label: "Peak braking", value: t.gMeter.peakBrake < 0 ? AccelFormat.g(t.gMeter.peakBrake) : "--")
+                } else {
+                    SmallStat(label: "Last", value: AccelFormat.time(t.launchTimer.result.last))
+                    Spacer()
+                    SmallStat(label: "Best", value: AccelFormat.time(t.launchTimer.result.best))
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Panel(radius: 18))
+    }
+
+    @ViewBuilder
+    private var value: some View {
+        if t.accelMode == .liveG {
+            Text(AccelFormat.g(t.gMeter.current))
+        } else if t.launchTimer.state == .running {
+            TimelineView(.periodic(from: .now, by: 0.1)) { ctx in
+                Text(t.timerText(at: ctx.date))
+            }
+        } else {
+            Text(t.timerText(at: Date()))
+        }
+    }
+}
+
+/// Bar centred on zero: green to the right when accelerating, red to the left when braking.
+/// Full scale is ±0.5 g, which covers ordinary driving; harder than that pins it.
+private struct GBar: View {
+    let g: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let half = geo.size.width / 2
+            let value = g ?? 0
+            let width = min(abs(value) / 0.5, 1) * half
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color(.tertiarySystemFill))
+                Rectangle()
+                    .fill(value < 0 ? Color.speedoRed : Color.green)
+                    .frame(width: width)
+                    .offset(x: value < 0 ? half - width : half)
+                Rectangle()
+                    .fill(Color.secondary)
+                    .frame(width: 2)
+                    .offset(x: half - 1)
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SmallStat: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).fontWeight(.semibold).monospacedDigit()
+        }
+        .font(.footnote)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
