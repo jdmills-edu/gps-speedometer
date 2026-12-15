@@ -192,6 +192,12 @@ up on your left"). The compass is often upset inside a train (steel, motors): wh
 rates it worse than ±30°, the dial falls back to the travel direction (notch at the top),
 as before. The Dynamic Island and Lock Screen stay relative to the direction of travel.
 
+Tap the Ahead title to choose where the arrows point from ("Arrows point from"):
+**Compass (automatic)**, the default, as above; **Facing forward**, the old behaviour with
+no compass; or **Facing backwards**, which assumes you sit against the direction of travel
+(notch at the bottom, left and right swapped) for trains where the compass is unreliable.
+The choice is remembered (`arrowMode` in UserDefaults).
+
 ### Flight mode
 
 Wikipedia can only search 10 km around a point, and a plane usually has no connection,

@@ -165,7 +165,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         manager.stopUpdatingLocation()
         manager.stopUpdatingHeading()
         heading = nil
-        landmarks.facingBackwards = false
+        landmarks.compassBackwards = false
         manager.allowsBackgroundLocationUpdates = false
         isRunning = false
         last = nil
@@ -232,12 +232,12 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         let ok = h.headingAccuracy >= 0 && h.headingAccuracy <= 30
         let value = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
         heading = ok ? value : nil
-        if heading == nil { landmarks.facingBackwards = false } // unknown: assume forward
+        if heading == nil { landmarks.compassBackwards = false } // unknown: assume forward
         if let hd = heading, let c = course, (speed ?? 0) > 3 {
             var d = abs(hd - c).truncatingRemainder(dividingBy: 360)
             if d > 180 { d = 360 - d }
             // Hysteresis, so it doesn't flip while the phone is held sideways.
-            if d > 125 { landmarks.facingBackwards = true } else if d < 55 { landmarks.facingBackwards = false }
+            if d > 125 { landmarks.compassBackwards = true } else if d < 55 { landmarks.compassBackwards = false }
         }
     }
 

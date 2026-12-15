@@ -34,6 +34,24 @@ enum ModeSetting: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which way the landmark arrows are measured from.
+enum ArrowMode: String, CaseIterable, Identifiable {
+    /// The phone's compass, with a notch for the direction of travel.
+    case compass
+    /// Assume you face the way you're travelling (no compass).
+    case forward
+    /// Assume you face against the direction of travel (sitting backwards on a train).
+    case backward
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .compass: return "Compass (automatic)"
+        case .forward: return "Facing forward"
+        case .backward: return "Facing backwards"
+        }
+    }
+}
+
 struct Landmark: Identifiable, Hashable {
     enum Source { case wikipedia, atlas }
 
@@ -267,11 +285,26 @@ final class LandmarkTracker: ObservableObject {
         }
     }
 
-    /// Speak each landmark once.
     /// Set from the compass: the phone faces against the direction of travel (sitting
-    /// backwards on a train), so spoken left and right swap.
-    var facingBackwards = false
+    /// backwards on a train). Only used with `arrowMode == .compass`.
+    var compassBackwards = false
 
+    /// Where the arrows point from: the compass, or a fixed forward/backward assumption
+    /// for when the compass is unreliable (steel carriages) or unwanted.
+    @Published var arrowMode: ArrowMode {
+        didSet { UserDefaults.standard.set(arrowMode.rawValue, forKey: "arrowMode") }
+    }
+
+    /// You face against the direction of travel, so spoken left and right swap.
+    var facingBackwards: Bool {
+        switch arrowMode {
+        case .compass: return compassBackwards
+        case .forward: return false
+        case .backward: return true
+        }
+    }
+
+    /// Speak each landmark once.
     @Published var speak: Bool {
         didSet {
             UserDefaults.standard.set(speak, forKey: "speakLandmarks")
@@ -305,6 +338,7 @@ final class LandmarkTracker: ObservableObject {
         enabled = d.object(forKey: "landmarks") as? Bool ?? true
         speak = d.object(forKey: "speakLandmarks") as? Bool ?? true
         modeSetting = ModeSetting(rawValue: d.string(forKey: "landmarkMode") ?? "") ?? .auto
+        arrowMode = ArrowMode(rawValue: d.string(forKey: "arrowMode") ?? "") ?? .compass
     }
 
     func clear() {

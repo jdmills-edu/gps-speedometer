@@ -243,14 +243,21 @@ private struct AheadPanel: View {
                 if hasPro {
                     // The title doubles as the mode menu: Automatic, Ground or Flight.
                     Menu {
-                        Picker("Mode", selection: $ahead.modeSetting) {
-                            ForEach(ModeSetting.allCases) { Text($0.label).tag($0) }
+                        Section("Landmarks") {
+                            Picker("Mode", selection: $ahead.modeSetting) {
+                                ForEach(ModeSetting.allCases) { Text($0.label).tag($0) }
+                            }
+                        }
+                        Section("Arrows point from") {
+                            Picker("Arrows", selection: $ahead.arrowMode) {
+                                ForEach(ArrowMode.allCases) { Text($0.label).tag($0) }
+                            }
                         }
                     } label: {
                         title
                     }
                     .tint(.primary)
-                    .accessibilityHint("Choose automatic, ground or flight landmarks")
+                    .accessibilityHint("Choose the landmark source and which way the arrows point from")
                 } else {
                     title
                 }
@@ -287,7 +294,7 @@ private struct AheadPanel: View {
                 placeholder(emptyText)
             } else {
                 ForEach(ahead.items.prefix(rows)) { item in
-                    AheadRow(item: item, unit: t.unit, phoneHeading: t.heading)
+                    AheadRow(item: item, unit: t.unit, phoneHeading: t.heading, arrowMode: ahead.arrowMode)
                 }
                 Text(ahead.mode == .flight ? "Natural Earth · GeoNames (CC BY 4.0)" : "From Wikipedia")
                     .font(.caption2)
@@ -323,7 +330,14 @@ private struct AheadPanel: View {
     }
 
     /// The phone faces against the direction of travel (sitting backwards on a train).
-    private var facingBackwards: Bool { t.isRunning && t.heading != nil && ahead.facingBackwards }
+    private var facingBackwards: Bool {
+        guard t.isRunning else { return false }
+        switch ahead.arrowMode {
+        case .compass: return t.heading != nil && ahead.compassBackwards
+        case .forward: return false
+        case .backward: return true
+        }
+    }
 
     private var emptyText: String {
         guard t.isRunning else { return "Landmarks along your way appear here while you're moving." }
@@ -349,6 +363,7 @@ private struct AheadRow: View {
     let unit: SpeedUnit
     /// Compass heading of the phone; nil falls back to "the phone faces the way you travel".
     let phoneHeading: Double?
+    let arrowMode: ArrowMode
 
     var body: some View {
         let row = HStack(spacing: 10) {
@@ -380,7 +395,12 @@ private struct AheadRow: View {
 extension AheadRow {
     /// Degrees clockwise from the top of the phone.
     private func angle(_ trueBearing: Double) -> Double {
-        let facing = phoneHeading ?? item.course
+        let facing: Double
+        switch arrowMode {
+        case .compass: facing = phoneHeading ?? item.course
+        case .forward: facing = item.course
+        case .backward: facing = item.course + 180
+        }
         var d = (trueBearing - facing).truncatingRemainder(dividingBy: 360)
         if d > 180 { d -= 360 }
         if d < -180 { d += 360 }
