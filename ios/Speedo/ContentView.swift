@@ -7,6 +7,8 @@ struct ContentView: View {
     @EnvironmentObject private var transit: TransitFinder
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var showPaywall = false
+    /// Speed display size: automatic, or pinned large or compact by tapping the number.
+    @AppStorage("speedSize") private var speedSizeRaw = SpeedSize.auto.rawValue
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -33,9 +35,22 @@ struct ContentView: View {
             } else {
                 VStack(spacing: 10) {
                     header
-                    speedPanel
-                    accelOrFlight
-                    AheadPanel(rows: 2, hasPro: store.hasPro) { showPaywall = true }
+                    if compactSpeed {
+                        compactSpeedPanel
+                        accelOrFlight
+                        // As many landmark rows as fit in the space the big number gave up.
+                        ViewThatFits(in: .vertical) {
+                            AheadPanel(rows: 5, hasPro: store.hasPro) { showPaywall = true }
+                            AheadPanel(rows: 4, hasPro: store.hasPro) { showPaywall = true }
+                            AheadPanel(rows: 3, hasPro: store.hasPro) { showPaywall = true }
+                            AheadPanel(rows: 2, hasPro: store.hasPro) { showPaywall = true }
+                        }
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    } else {
+                        speedPanel
+                        accelOrFlight
+                        AheadPanel(rows: 2, hasPro: store.hasPro) { showPaywall = true }
+                    }
                     stats
                     controls
                     proLine
@@ -48,6 +63,38 @@ struct ContentView: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .sheet(isPresented: $showPaywall) {
             PaywallView().environmentObject(store)
+        }
+    }
+
+    private var speedSize: SpeedSize { SpeedSize(rawValue: speedSizeRaw) ?? .auto }
+
+    /// You're a passenger: a flight, train, tram or bus has been found (or is being checked).
+    private var riding: Bool {
+        store.hasPro && (flights.state != .off || transit.trip != nil || transit.guess != nil)
+    }
+
+    /// Portrait only: in landscape the speed has its own column anyway.
+    private var compactSpeed: Bool {
+        switch speedSize {
+        case .auto: return riding
+        case .large: return false
+        case .compact: return true
+        }
+    }
+
+    /// Tap the number: switch to the other size and keep it. Long-press for Automatic.
+    private func toggleSpeedSize() {
+        guard verticalSize != .compact else { return }
+        withAnimation(.snappy) {
+            speedSizeRaw = (compactSpeed ? SpeedSize.large : SpeedSize.compact).rawValue
+        }
+    }
+
+    private var speedSizeMenu: some View {
+        Picker("Speed size", selection: Binding(
+            get: { speedSize },
+            set: { v in withAnimation(.snappy) { speedSizeRaw = v.rawValue } })) {
+            ForEach(SpeedSize.allCases) { Text($0.label).tag($0) }
         }
     }
 
@@ -112,6 +159,9 @@ struct ContentView: View {
                 .minimumScaleFactor(0.3)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: t.speedText)
+                .onTapGesture(perform: toggleSpeedSize)
+                .contextMenu { speedSizeMenu }
+                .accessibilityHint(verticalSize == .compact ? "" : "Tap to make the speed smaller")
             Button(t.unit.rawValue) { t.unit = t.unit.next }
                 .font(.title3.weight(.semibold))
                 .buttonStyle(.bordered)
@@ -120,6 +170,37 @@ struct ContentView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Panel())
+    }
+
+    /// A strip instead of the big number, for when you're a passenger.
+    private var compactSpeedPanel: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(t.speedText)
+                .font(.system(size: 64, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: t.speedText)
+                .onTapGesture(perform: toggleSpeedSize)
+                .contextMenu { speedSizeMenu }
+                .accessibilityHint("Tap to make the speed larger")
+            Button(t.unit.rawValue) { t.unit = t.unit.next }
+                .font(.headline)
+                .buttonStyle(.bordered)
+                .tint(.secondary)
+                .accessibilityLabel("Units: \(t.unit.rawValue). Tap to switch.")
+            Spacer(minLength: 0)
+            if speedSize == .auto && riding {
+                Text("Auto")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
         .background(Panel())
     }
 
@@ -507,6 +588,19 @@ private struct Stat: View {
         .onTapGesture { if locked { onLockedTap() } }
         .accessibilityElement(children: .combine)
         .accessibilityHint(locked ? "Pro feature. Double-tap to learn more." : "")
+    }
+}
+
+/// How big the speed is drawn (portrait).
+enum SpeedSize: String, CaseIterable, Identifiable {
+    case auto, large, compact
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .auto: return "Automatic (smaller on trains and planes)"
+        case .large: return "Always large"
+        case .compact: return "Always compact"
+        }
     }
 }
 

@@ -182,6 +182,14 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Speed size
+
+In portrait, the speed shrinks to a strip when you're a passenger (a flight, train, tram
+or bus has been found), and the Ahead panel shows up to five landmarks in the space it
+frees. Driving, it stays large. Tap the number to switch sizes (kept until changed);
+long-press it for Automatic, Always large or Always compact (`speedSize` in UserDefaults).
+Landscape is unchanged.
+
 ### Facing backwards: the dual pointer
 
 Each landmark has a small dial. The red arrow points at the landmark from where the phone
