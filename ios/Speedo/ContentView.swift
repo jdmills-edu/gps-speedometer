@@ -163,14 +163,15 @@ struct ContentView: View {
                     .id(t.travel)
             }
             Spacer()
-            Button { showTrips = true } label: {
-                // Red while this leg is being recorded.
-                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(t.isRunning && recordTrips ? Color.speedoRed : Color.secondary)
-                    .frame(width: 32, height: 28)
+            if t.isRunning && recordTrips {
+                // This leg is being recorded; tap for Trips.
+                Button { showTrips = true } label: {
+                    Label("REC", systemImage: "record.circle")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.speedoRed)
+                }
+                .accessibilityLabel("Recording this trip. Open Trips.")
             }
-            .accessibilityLabel(t.isRunning && recordTrips ? "Trips (recording)" : "Trips")
             Circle().fill(t.status.color).frame(width: 10, height: 10)
             Text(t.status.label).font(.subheadline).foregroundStyle(.secondary)
         }
@@ -313,13 +314,24 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .tint(.speedoRed)
 
+            // Past trips: recordings, combining, replay.
+            Button { showTrips = true } label: {
+                Label("Trips", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.primary)
+            .background(.regularMaterial, in: Capsule())
+
             Button(action: t.reset) {
-                Text("Reset trip").frame(maxWidth: .infinity)
+                Text("Reset").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .tint(.primary)
             // Frosted like the cards, so the travel backdrop (bus lane markings) can't show through the label.
             .background(.regularMaterial, in: Capsule())
+            .accessibilityLabel("Reset trip")
+            .accessibilityHint("Zeroes max, average and distance, and starts a new recorded leg")
         }
         .controlSize(.large)
         .font(.headline)

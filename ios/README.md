@@ -192,7 +192,9 @@ neighbour; a vehicle named partway through names its whole span. Legs under a mi
 100 m are dropped. The leg in progress is written every minute, so a crash or force-quit
 keeps it (recovered at the next launch).
 
-The route button in the header (red while recording) opens **Trips**: recordings, and
+**Trips** (the button between Start/Stop and Reset; also the red REC badge in the header
+while recording) opens the list. Stop, or Reset, saves the leg ("Saved to Trips: 12.3 km,
+25 min."); Reset also starts a new leg along with the zeroed counters. Trips shows recordings, and
 trips made from them. Edit, select legs (or trips), Combine: one trip, legs in time order,
 the time between them a **gap** (dashed on the map, "Gap · 25 min · 1.2 km · not
 recorded" in the timeline). A trip or leg shows the route coloured by mode, start and end

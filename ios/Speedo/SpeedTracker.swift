@@ -263,7 +263,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         transit.reset()
         walk.stop()
         walkStartDistance = nil
-        recorder.end()
+        if let leg = recorder.end() { message = Self.savedText(leg, unit: unit) }
         endAllActivities()
     }
 
@@ -274,7 +274,18 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         gMeter.resetPeaks()
         launchTimer.clearResults()
         tripStart = Date()
+        // A new leg starts with the new counters.
+        if recorder.isRecording {
+            if let leg = recorder.end() { message = Self.savedText(leg, unit: unit) }
+            recorder.begin()
+        }
         updateLiveActivity(force: true)
+    }
+
+    /// "Saved to Trips: 12.3 km, 25 min."
+    static func savedText(_ leg: LegSummary, unit: SpeedUnit) -> String {
+        let d = String(format: "%.1f", leg.distance / unit.metersPerDistanceUnit) + " " + unit.distanceLabel
+        return "Saved to Trips: \(d), \(max(1, Int((leg.duration / 60).rounded()))) min."
     }
 
     private func begin() {
