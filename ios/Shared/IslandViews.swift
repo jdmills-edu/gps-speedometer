@@ -403,10 +403,11 @@ struct FlightLine: View {
                             Capsule().fill(IslandColor.gold)
                                 .frame(width: geo.size.width * CGFloat(model.s.flightProgress) / 100)
                             if model.s.destinationProgress >= 0 {
-                                // Your stop.
-                                Capsule().fill(.white)
-                                    .frame(width: 3, height: 7)
-                                    .offset(x: geo.size.width * CGFloat(model.s.destinationProgress) / 100 - 1.5)
+                                // Your stop: a small red flag, unlike the white max tick on the speed bar.
+                                Image(systemName: "flag.fill")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(Color(red: 1, green: 0.36, blue: 0.3))
+                                    .offset(x: geo.size.width * CGFloat(model.s.destinationProgress) / 100 - 2, y: -6)
                             }
                         }
                     }
