@@ -74,7 +74,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     let landmarks = LandmarkTracker()
     /// Which flight you're on, from ADS-B (Pro).
     let flights = FlightFinder()
-    /// Which train, tram or bus you're on in Germany, from DB timetables (Pro).
+    /// Which train, tram, bus or ferry you're on, from open timetables via MOTIS (Pro).
     let transit = TransitFinder()
 
     private let manager = CLLocationManager()
@@ -299,13 +299,13 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
                 state.flightProgress = Int((p.fraction * 100).rounded())
             }
         } else if proEnabled, transit.state == .found, let trip = transit.trip {
-            state.flightLabel = "\(trip.line) → \(trip.direction)"
+            state.flightLabel = "\(trip.title) → \(trip.direction)"
             state.tripIcon = trip.symbol
             if let next = transit.next {
                 state.flightRemaining = [next.stop.name, next.timeText].compactMap { $0 }.joined(separator: " ")
             }
-            if let i = transit.nextIndex, trip.stopovers.count > 1 {
-                state.flightProgress = Int((Double(i) / Double(trip.stopovers.count - 1) * 100).rounded())
+            if let p = transit.progress {
+                state.flightProgress = Int((p * 100).rounded())
             }
         }
         // The island shows the 0–60 timer only when the app's panel is on 0–60.

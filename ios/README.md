@@ -249,41 +249,74 @@ they aren't used. `scripts/build-flightdata.py` rebuilds the two tables.
 **App Privacy:** the coarse location already declared covers this (rounded positions to
 adsb.lol); Planespotters only receives the aircraft's ICAO address.
 
-## Train, tram and bus identification, Germany (Pro)
+## Train, tram, bus and ferry identification (Pro)
 
-`Speedo/TransitFinder.swift` and `Speedo/TransitViews.swift`. On the ground in Germany it
-works out which train, tram or bus you're on ("RE 1 → Magdeburg Hbf"), from Deutsche
-Bahn's live timetable for all of Germany (ICE to local bus) via
-[db.transport.rest](https://v6.db.transport.rest):
+`Speedo/Motis.swift`, `Speedo/TransitMatcher.swift`, `Speedo/TransitFinder.swift` and
+`Speedo/TransitViews.swift`. On the ground, it works out which vehicle you're on
+("S3 → Spandau") wherever operators publish open timetable data (GTFS, with live
+GTFS-RT where available): most of Europe, North America and a growing list elsewhere.
+One API covers every mode: rail, S-Bahn, metro, tram, bus, ferry, cable car.
 
-1. You stop within ~500 m of a station for at least 8 s. Its stops nearby are fetched for
-   your position rounded to 0.01° (about 1 km); the nearest is picked on the phone.
-2. When you pull away (over 4 m/s), that station's departures around that moment are
-   fetched with live delays. Those within 2 minutes are candidates (up to 4), and their
-   next stop must lie within 75° of your course. Over 100 km/h, buses and trams drop out.
-   The card shows "Probably RE 1 → … Confirming at the next stop."
-3. At the next stop, the candidate whose next stop is that station is confirmed. After
-   that each stop advances the trip; a stop that isn't on the route, or 5 minutes stopped,
-   ends it. Times, delays and platforms refresh every 2 minutes.
+**Data:** [MOTIS](https://github.com/motis-project/motis), the open-source engine that
+[Transitous](https://transitous.org) runs over its worldwide set of feeds. Its
+`/map/trips` endpoint returns every vehicle near a point and where it should be at a
+given moment, from the timetable and live delays. That lets matching work the way
+flight identification does, with no need to wait at a station.
 
-In the app the transit card takes the g-meter's place; tap it for every stop with live
-times, platforms and **Not my train**. In the Dynamic Island and on the Lock Screen the
-flight line shows the line, direction, next stop with its time, and progress, with a
-train, tram or bus symbol (`tripIcon` in the activity state).
+**How it matches** (`TransitMatcher`):
 
-**Testing:** start the app on the platform (Pro or trial on), keep it in the foreground
-or with the Live Activity running, board, and ride two stops. It needs a GPS fix at
-stations, so underground U-Bahn won't work; above-ground S-Bahn, regional trains, trams
-and buses should. Two services leaving the same platform in the same minute toward the
-same next stop can't be told apart until they diverge.
+1. While you move (over 3 m/s), every 30 s, the vehicles within about 1.3 km of your
+   position rounded to 0.01° are fetched for ±90 s around the fix. Each is scored on
+   distance from its route (50 m tolerance, 250 m where the feed only has straight lines
+   between stops), how far ahead or behind where it should be you are in seconds (60 s
+   tolerance with live data, 150 s without), and heading. Over 100 km/h, buses, trams and
+   ferries drop out.
+2. Scores add up as evidence, decaying each poll. When you stand still for 10 s, vehicles
+   due to stand at a stop here gain and those due to pass straight through lose most of
+   theirs. That's what separates an S-Bahn from the regional train on the next track.
+3. **Probably S3 → Spandau** shows once one stands out. It's confirmed after 3 consistent
+   polls over a minute plus a matching stop, or 5 over 2½ minutes, and well ahead of any
+   other line (two M10s in convoy count as the same answer).
+4. Some live feeds add a vehicle as a separate unnamed trip ("?"). Those are resolved to
+   the named trip calling at the same next stop at the same time, with the same
+   destination.
+5. Then the whole trip is fetched and followed on the phone: next stop with live time,
+   delay and platform, progress, refreshed every 2 minutes. 90 s off its route while
+   moving, 2 minutes stopped after the last stop, or 10 minutes stopped ends it.
 
-**Before release:** db.transport.rest is a free community server (open source,
-[derhuerst/db-rest](https://github.com/derhuerst/db-rest)) without guarantees. Host your
-own db-rest instance and change `DBRest.base`, or move to Deutsche Bahn's official API
-Marketplace. The details sheet credits "Deutsche Bahn via db.transport.rest".
+In a car nothing matches, so polling backs off to every 2 and then 5 minutes. A query is
+about 30 KB (gzip) in central Berlin, less elsewhere.
 
-**App Privacy:** the coarse location already declared covers this (rounded positions to
-db.transport.rest).
+**Tested** against live Transitous data in Berlin (Dec 2026), with simulated riders on
+real running trips, using the app's own Swift code compiled on Linux: U2, RE2, tram 18,
+S26 and bus M29 were identified correctly in 2½–6 minutes, then followed stop by stop.
+Cars driving the same streets 2½–4 minutes behind a bus or tram were never confirmed. The
+prototype also identified S3, S41, S42, S85, M8, M10, 245 and RE7. Two lines sharing a
+track and stops a minute apart (S8 and S41 on the Ring) stay at "Probably" until they
+diverge. That's the honest answer.
+
+In the app, the transit card takes the g-meter's place; tap it for every stop with live
+times and platforms, and **Not this one**. In the Dynamic Island and on the Lock Screen,
+the flight line shows the line, direction, next stop with its time, and progress, with
+a train, tram, bus or ferry symbol (`tripIcon` in the activity state).
+
+**Testing on a ride:** start the app with Pro (or the trial) on and keep it running (or
+the Live Activity going). It needs GPS, so underground metro sections won't work;
+everything above ground should. Expect "Probably…" within a minute or two of moving,
+and confirmation after the next stop.
+
+**Before release, this matters:** Transitous's
+[usage policy](https://transitous.org/api/) doesn't allow commercial use, which a paid
+app is. Testing and development against it are fine (and they ask heavy users to say
+hello in their Matrix channel first). For release, run your own MOTIS with the feeds
+whose licences allow commercial use (most government open-data licences do; check each
+one in Transitous's feed list), and change `Motis.base`. Credit the operators as their
+licences require; the details sheet credits Transitous and the operator.
+
+**App Privacy:** the coarse location already declared covers this. Positions are
+rounded to 0.01° (about 1 km) before they're sent, and matching happens on the phone. To
+follow a trip, the app fetches it by id, so the server can tell which trip you're
+following.
 
 ## App icon
 

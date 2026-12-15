@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Takes the acceleration panel's place on a train, tram or bus (Germany).
+/// Takes the acceleration panel's place on a train, tram, bus or ferry.
 struct TransitCard: View {
     @EnvironmentObject private var transit: TransitFinder
     @State private var showDetail = false
@@ -12,7 +12,7 @@ struct TransitCard: View {
             } else if let guess = transit.guess {
                 HStack(spacing: 8) {
                     Image(systemName: guess.symbol).foregroundStyle(.secondary)
-                    Text("Probably \(guess.line) → \(guess.direction). Confirming at the next stop.")
+                    Text("Probably \(guess.title) → \(guess.direction). Checking…")
                         .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                     Spacer(minLength: 0)
                     ProgressView().controlSize(.small)
@@ -37,21 +37,23 @@ struct TransitCard: View {
 
     @ViewBuilder private func found(_ trip: TransitTrip) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Label("\(trip.line) → \(trip.direction)", systemImage: trip.symbol)
+            Label("\(trip.title) → \(trip.direction)", systemImage: trip.symbol)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        if let i = transit.nextIndex, trip.stopovers.count > 1 {
-            ProgressView(value: Double(i), total: Double(trip.stopovers.count - 1))
+        if let p = transit.progress {
+            ProgressView(value: p)
                 .tint(.speedoRed)
         }
         HStack {
             if let next = transit.next {
                 Text("Next: \(next.stop.name)" + (next.timeText.map { " · \($0)" } ?? "")
                      + (next.platform.map { " · Pl. \($0)" } ?? ""))
-            } else {
+            } else if transit.progress != nil {
                 Text("Last stop")
+            } else {
+                Text("Finding your place on the route…")
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -77,15 +79,17 @@ struct TransitDetailView: View {
                                 next: transit.nextIndex == i)
                         }
                     } header: {
-                        Label("\(trip.line) → \(trip.direction)", systemImage: trip.symbol)
+                        Label("\(trip.title) → \(trip.direction)", systemImage: trip.symbol)
                     }
                     Section {
-                        Button("Not my train", role: .destructive) {
+                        Button("Not this one", role: .destructive) {
                             transit.reject()
                             dismiss()
                         }
                     } footer: {
-                        Text("Matched by comparing when you left a station with its live departures. Data: Deutsche Bahn via db.transport.rest. Times are live; delays in minutes.")
+                        Text("Matched by comparing your GPS with where each vehicle nearby should be, from live timetables. "
+                             + (trip.agency.map { "Operator: \($0). " } ?? "")
+                             + "Data: Transitous (transitous.org), from operators' open data. Times are live where the operator publishes them; delays in minutes.")
                     }
                 }
             }

@@ -1,24 +1,23 @@
+import Combine
 import CoreLocation
 import Foundation
 
-// "Looks like RE 1 → Magdeburg Hbf": works out which train, tram or bus you're on in Germany.
+// "Looks like S3 → Spandau": works out which train, tram, bus or ferry you're on, wherever
+// the operator publishes open timetable data (most of Europe, North America and more),
+// through MOTIS (see Motis.swift).
 //
-// Trains don't broadcast their position the way aircraft do, so this matches on the
-// timetable instead, using live Deutsche Bahn data (all of Germany: ICE/IC, regional,
-// S-Bahn, U-Bahn, tram, bus) through db.transport.rest:
+//   1. While you move, every 30 s, the vehicles near you and where each should be right
+//      now are fetched, and TransitMatcher scores them against your fix.
+//   2. When you stand still at a stop, vehicles due to stop there gain and those due to
+//      pass through lose: that's what separates an S-Bahn from the regional train on the
+//      next track.
+//   3. "Probably …" appears once one stands out; it's confirmed after a few consistent
+//      polls and a matching stop, or 2½ minutes of consistent polls.
+//   4. Then the whole trip is fetched (every stop, live times, platforms) and followed on
+//      the phone, refreshed every 2 minutes. Leaving its route ends it.
 //
-//   1. You stop near a station (within ~500 m, for at least 8 s), then pull away.
-//   2. The departures from that station around the moment you left are fetched, with
-//      live delays; those within 2 minutes of your departure are candidates.
-//   3. Each candidate's route must head the way you're going (its next stop lies ahead
-//      on your course), and road and tram services drop out once you exceed 100 km/h.
-//   4. At your next stop, the candidate whose next stop is that station is confirmed.
-//      From then on, each stop is checked against the route; a stop that isn't on it,
-//      or 5 minutes stopped, ends the trip.
-//
-// Only the rounded position (about 1 km) is sent to find stations; the nearest one is
-// picked on the phone. The data source sits behind `DBRest`, so it can move to a
-// self-hosted db-rest or the official DB API before release.
+// In a car nothing will match, so polling backs off to every 2 and then 5 minutes.
+// Positions are rounded to 0.01° (about 1 km) before they're sent.
 
 struct TransitStop: Equatable {
     let id: String
@@ -26,51 +25,21 @@ struct TransitStop: Equatable {
     let latitude: Double?
     let longitude: Double?
 
-    var location: CLLocation? {
+    var coordinate: CLLocationCoordinate2D? {
         guard let latitude, let longitude else { return nil }
-        return CLLocation(latitude: latitude, longitude: longitude)
-    }
-
-    func matches(_ other: TransitStop) -> Bool {
-        if id == other.id || name == other.name { return true }
-        if let a = location, let b = other.location { return a.distance(from: b) < 600 }
-        return false
+        return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 }
 
 struct Stopover: Equatable {
     let stop: TransitStop
-    let arrival: Date?            // live (planned + delay) where known
+    let arrival: Date?            // live where known
     let departure: Date?
-    let delay: Int?               // seconds, arrival's or else departure's
+    let delay: Int?               // seconds
     let platform: String?
     let cancelled: Bool
 
     var time: Date? { arrival ?? departure }
-}
-
-struct TransitTrip: Equatable {
-    let id: String
-    let line: String              // "RE 1", "S 7", "Bus 100"
-    let product: String           // nationalExpress, national, regionalExpress, regional, suburban, subway, tram, bus, ferry
-    let direction: String         // "Magdeburg Hbf"
-    let stopovers: [Stopover]
-
-    var symbol: String {
-        switch product {
-        case "suburban": return "lightrail.fill"
-        case "subway": return "tram.fill.tunnel"
-        case "tram": return "tram.fill"
-        case "bus": return "bus.fill"
-        case "ferry": return "ferry.fill"
-        default: return "train.side.front.car"
-        }
-    }
-
-    /// Trams, buses and ferries can't do 100 km/h; trains and S-Bahn can.
-    var isRoadOrTram: Bool { ["bus", "tram", "ferry", "taxi"].contains(product) }
-
-    func index(of stop: TransitStop) -> Int? { stopovers.firstIndex { $0.stop.matches(stop) } }
 }
 
 extension Stopover {
@@ -86,119 +55,48 @@ extension Stopover {
     }
 }
 
-// MARK: - db.transport.rest
+struct TransitTrip: Equatable {
+    let id: String
+    let line: String              // "S3", "M10", "RE 7"; may be empty
+    let mode: String              // MOTIS mode: SUBURBAN, TRAM, BUS, HIGHSPEED_RAIL, …
+    let direction: String         // headsign: "S Spandau Bhf (Berlin)"
+    let agency: String?
+    let stopovers: [Stopover]
+    let shape: [CLLocationCoordinate2D]
 
-/// Deutsche Bahn data via https://v6.db.transport.rest (open source: derhuerst/db-rest).
-/// Fine for development and personal testing; before release, point `base` at a
-/// self-hosted db-rest so a community server isn't carrying every user.
-enum DBRest {
-    static var base = URL(string: "https://v6.db.transport.rest")!
-
-    private static func json(_ path: String, _ query: [URLQueryItem]) async throws -> Any {
-        var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
-        // appendingPathComponent would escape the trip id's characters twice; build the path by hand.
-        c.percentEncodedPath = base.path + path
-        c.queryItems = query
-        var r = URLRequest(url: c.url!, timeoutInterval: 15)
-        r.setValue(Wikipedia.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: r)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try JSONSerialization.jsonObject(with: data)
+    static func == (a: TransitTrip, b: TransitTrip) -> Bool {
+        a.id == b.id && a.line == b.line && a.stopovers == b.stopovers
     }
 
-    /// Stations and stops near a position rounded to 0.01° (about 1 km); the caller
-    /// picks the nearest to the real position.
-    static func stops(near lat: Double, _ lon: Double) async throws -> [TransitStop] {
-        let la = (lat * 100).rounded() / 100, lo = (lon * 100).rounded() / 100
-        let res = try await json("/locations/nearby", [
-            .init(name: "latitude", value: "\(la)"), .init(name: "longitude", value: "\(lo)"),
-            .init(name: "results", value: "40"), .init(name: "distance", value: "2000"),
-            .init(name: "stops", value: "true"), .init(name: "poi", value: "false"),
-            .init(name: "linesOfStops", value: "false"),
-        ])
-        return (res as? [[String: Any]] ?? []).compactMap(stop)
-    }
+    var isUnnamed: Bool { line.isEmpty || line == "?" }
 
-    struct Departure {
-        let tripId: String
-        let when: Date?
-        let line: String
-        let product: String
-        let cancelled: Bool
-    }
+    /// The line, or what kind of vehicle it is when the feed doesn't name it.
+    var title: String { isUnnamed ? kind : line }
 
-    static func departures(stopId: String, when: Date, minutes: Int) async throws -> [Departure] {
-        let res = try await json("/stops/\(encode(stopId))/departures", [
-            .init(name: "when", value: iso.string(from: when)),
-            .init(name: "duration", value: "\(minutes)"),
-            .init(name: "results", value: "60"),
-            .init(name: "remarks", value: "false"),
-        ])
-        // v6 wraps the list ({"departures": [...]}); older versions return it bare.
-        let list = (res as? [String: Any])?["departures"] as? [[String: Any]] ?? res as? [[String: Any]] ?? []
-        return list.compactMap { d in
-            guard let tripId = d["tripId"] as? String else { return nil }
-            let line = d["line"] as? [String: Any]
-            return Departure(tripId: tripId,
-                             when: date(d["when"]) ?? date(d["plannedWhen"]),
-                             line: (line?["name"] as? String) ?? "",
-                             product: (line?["product"] as? String) ?? "",
-                             cancelled: d["cancelled"] as? Bool ?? false)
+    var kind: String {
+        switch mode {
+        case "BUS": return "Bus"
+        case "COACH": return "Coach"
+        case "TRAM": return "Tram"
+        case "SUBWAY", "METRO": return "Metro"
+        case "FERRY": return "Ferry"
+        case "AERIAL_LIFT", "AREAL_LIFT", "CABLE_CAR": return "Cable car"
+        case "FUNICULAR": return "Funicular"
+        default: return "Train"
         }
     }
 
-    static func trip(id: String) async throws -> TransitTrip? {
-        let res = try await json("/trips/\(encode(id))", [
-            .init(name: "stopovers", value: "true"),
-            .init(name: "remarks", value: "false"),
-            .init(name: "polyline", value: "false"),
-        ])
-        guard let t = (res as? [String: Any])?["trip"] as? [String: Any] ?? res as? [String: Any] else { return nil }
-        let line = t["line"] as? [String: Any]
-        let stopovers: [Stopover] = (t["stopovers"] as? [[String: Any]] ?? []).compactMap { s in
-            guard let st = (s["stop"] as? [String: Any]).flatMap(stop) else { return nil }
-            return Stopover(stop: st,
-                            arrival: date(s["arrival"]) ?? date(s["plannedArrival"]),
-                            departure: date(s["departure"]) ?? date(s["plannedDeparture"]),
-                            delay: (s["arrivalDelay"] as? Int) ?? (s["departureDelay"] as? Int),
-                            platform: (s["arrivalPlatform"] as? String) ?? (s["departurePlatform"] as? String),
-                            cancelled: s["cancelled"] as? Bool ?? false)
+    var symbol: String {
+        switch mode {
+        case "SUBURBAN": return "lightrail.fill"
+        case "SUBWAY", "METRO": return "tram.fill.tunnel"
+        case "TRAM", "FUNICULAR": return "tram.fill"
+        case "BUS": return "bus.fill"
+        case "COACH": return "bus.doubledecker.fill"
+        case "FERRY": return "ferry.fill"
+        case "AERIAL_LIFT", "AREAL_LIFT", "CABLE_CAR": return "cablecar.fill"
+        default: return "train.side.front.car"
         }
-        let destination = (t["destination"] as? [String: Any])?["name"] as? String
-        return TransitTrip(id: (t["id"] as? String) ?? id,
-                           line: (line?["name"] as? String) ?? "",
-                           product: (line?["product"] as? String) ?? "",
-                           direction: (t["direction"] as? String) ?? destination ?? stopovers.last?.stop.name ?? "",
-                           stopovers: stopovers)
-    }
-
-    private static func stop(_ d: [String: Any]) -> TransitStop? {
-        guard let id = d["id"] as? String, let name = d["name"] as? String else { return nil }
-        let loc = d["location"] as? [String: Any]
-        return TransitStop(id: id, name: name,
-                           latitude: (loc?["latitude"] as? NSNumber)?.doubleValue,
-                           longitude: (loc?["longitude"] as? NSNumber)?.doubleValue)
-    }
-
-    private static func encode(_ s: String) -> String {
-        s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
-    }
-
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
-    private static let isoFractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private static func date(_ v: Any?) -> Date? {
-        guard let s = v as? String else { return nil }
-        return iso.date(from: s) ?? isoFractional.date(from: s)
     }
 }
 
@@ -206,213 +104,230 @@ enum DBRest {
 
 final class TransitFinder: ObservableObject {
     enum State: Equatable {
-        case off        // not on an identified service
-        case checking   // candidates from the last station; confirming at the next stop
+        case off        // nothing identified
+        case checking   // one vehicle stands out ("Probably …")
         case found
     }
 
     @Published private(set) var state = State.off
     @Published private(set) var trip: TransitTrip?
-    /// Index into trip.stopovers of the next stop.
+    /// Index into trip.stopovers of the next stop; nil after the last.
     @Published private(set) var nextIndex: Int?
-    /// While checking: the best guess, for "Probably RE 1…".
+    /// While checking: the leading candidate's trip.
     @Published private(set) var guess: TransitTrip?
+    /// How far along the trip you are, 0…1.
+    @Published private(set) var progress: Double?
 
     var next: Stopover? {
         guard let trip, let i = nextIndex, trip.stopovers.indices.contains(i) else { return nil }
         return trip.stopovers[i]
     }
 
-    private struct Candidate {
-        var trip: TransitTrip
-        var index: Int          // stopover index of the station you left
-    }
-
-    private var candidates: [Candidate] = []
-    private var stoppedSince: Date?
-    private var stopStation: TransitStop?
-    private var stationLookupDone = false
-    private var lastIndex: Int?
-    private var lastRefresh = Date.distantPast
+    private var matcher = TransitMatcher()
     private var rejected = Set<String>()
     private var busy = false
-    private var stopCache: [String: [TransitStop]] = [:]
-
-    /// db.transport.rest has Deutsche Bahn's data: Germany and a little beyond its borders.
-    static func covers(_ l: CLLocation) -> Bool {
-        let c = l.coordinate
-        return (47.0...55.3).contains(c.latitude) && (5.5...15.5).contains(c.longitude)
-    }
+    private var nextPoll = Date.distantPast
+    private var quietPolls = 0
+    private var stoppedSince: Date?
+    private var stopChecked = false
+    private var guessId: String?
+    private var guessCache: [String: TransitTrip] = [:]
+    private var lastTrack = Date.distantPast
+    private var offRouteSince: Date?
+    private var lastRefresh = Date.distantPast
 
     func reset() {
         state = .off
         trip = nil
         guess = nil
+        guessId = nil
         nextIndex = nil
-        lastIndex = nil
-        candidates = []
-        stoppedSince = nil
-        stopStation = nil
-        stationLookupDone = false
+        progress = nil
+        matcher = TransitMatcher()
+        quietPolls = 0
+        nextPoll = .distantPast
+        offRouteSince = nil
+        stopChecked = false
     }
 
-    /// "Not my train": forget it and don't pick it again.
+    /// "Not this one": forget it and don't pick it again.
     func reject() {
-        if let id = trip?.id ?? guess?.id { rejected.insert(id) }
-        trip = nil
-        guess = nil
-        nextIndex = nil
-        candidates = []
-        state = .off
+        if let id = trip?.id ?? guessId { rejected.insert(id) }
+        reset()
     }
 
     /// Called with every good fix on the ground while Pro is on.
     func update(location: CLLocation, speed: Double, course: Double?) {
-        guard Self.covers(location) else {
-            if state != .off { reset() }
-            return
-        }
-        let now = location.timestamp
-
+        let t = location.timestamp
         if speed < 1 {
-            if stoppedSince == nil {
-                stoppedSince = now
-                stopStation = nil
-                stationLookupDone = false
-            }
-            let stopped = now.timeIntervalSince(stoppedSince!)
-            if !stationLookupDone && stopped >= 8 {
-                stationLookupDone = true
-                lookUpStation(near: location)
-            }
-            // Five minutes standing still: you've got off (or it's terminated).
-            if state != .off && stopped > 300 { reset() }
-        } else if speed > 4 {
-            if let since = stoppedSince {
-                stoppedSince = nil
-                if let station = stopStation, now.timeIntervalSince(since) >= 8 {
-                    departed(from: station, at: now.addingTimeInterval(-4), course: course)
-                }
-            }
-            // Over 100 km/h: not a bus or a tram.
-            if speed > 28 {
-                candidates.removeAll { $0.trip.isRoadOrTram }
-                if state == .checking { settleCandidates() }
-            }
-            if state == .found, Date().timeIntervalSince(lastRefresh) > 120 { refresh() }
+            if stoppedSince == nil { stoppedSince = t }
+        } else if speed > 2 {
+            stoppedSince = nil
+            stopChecked = false
         }
-    }
+        let stopped = stoppedSince.map { t.timeIntervalSince($0) } ?? 0
+        let fix = TransitMatcher.Fix(coordinate: location.coordinate, time: t, course: course,
+                                     speed: speed, accuracy: max(location.horizontalAccuracy, 5))
 
-    // MARK: Stops
-
-    private func lookUpStation(near location: CLLocation) {
-        let key = "\((location.coordinate.latitude * 100).rounded()),\((location.coordinate.longitude * 100).rounded())"
-        if let cached = stopCache[key] {
-            pick(from: cached, near: location)
+        if state == .found {
+            if stopped > 600 { reset(); return } // ten minutes still: you've got off
+            follow(fix, stopped: stopped)
             return
         }
+        if stopped > 600, state != .off || matcher.hasCandidates { reset() }
+        if speed > 3, t >= nextPoll, !busy {
+            poll(fix)
+        } else if stopped >= 10, !stopChecked, !busy, matcher.hasCandidates {
+            stopChecked = true
+            checkStop(fix)
+        }
+    }
+
+    // MARK: Matching
+
+    private func poll(_ fix: TransitMatcher.Fix) {
+        busy = true
+        nextPoll = fix.time.addingTimeInterval(30)
         Task {
-            guard let stops = try? await DBRest.stops(near: location.coordinate.latitude, location.coordinate.longitude)
-            else { return }
+            let segments = try? await Motis.vehicles(near: fix.coordinate,
+                                                     from: fix.time.addingTimeInterval(-90),
+                                                     to: fix.time.addingTimeInterval(90))
             await MainActor.run {
-                self.stopCache[key] = stops
-                self.pick(from: stops, near: location)
+                self.busy = false
+                guard self.state != .found else { return }
+                guard let segments else {
+                    self.nextPoll = fix.time.addingTimeInterval(60) // offline: try again in a minute
+                    return
+                }
+                let best = self.matcher.observe(segments, fix: fix, ignoring: self.rejected)
+                // Nothing near (in a car, say): back off to every 2, then 5 minutes.
+                self.quietPolls = best < 0.3 ? self.quietPolls + 1 : 0
+                let interval: TimeInterval = self.quietPolls < 4 ? 30 : self.quietPolls < 10 ? 120 : 300
+                self.nextPoll = fix.time.addingTimeInterval(interval)
+                self.apply(self.matcher.verdict())
             }
         }
     }
 
-    private func pick(from stops: [TransitStop], near location: CLLocation) {
-        let nearest = stops
-            .compactMap { s in s.location.map { (stop: s, d: $0.distance(from: location)) } }
-            .min { $0.d < $1.d }
-        // Big stations' coordinates can be a few hundred metres from the platforms.
-        guard let n = nearest, n.d < 500, stoppedSince != nil else { return }
-        stopStation = n.stop
-        arrived(at: n.stop)
+    private func checkStop(_ fix: TransitMatcher.Fix) {
+        busy = true
+        Task {
+            let segments = try? await Motis.vehicles(near: fix.coordinate,
+                                                     from: fix.time.addingTimeInterval(-120),
+                                                     to: fix.time.addingTimeInterval(120))
+            await MainActor.run {
+                self.busy = false
+                guard self.state != .found, let segments else { return }
+                self.matcher.stopped(segments, fix: fix)
+                self.apply(self.matcher.verdict())
+            }
+        }
     }
 
-    private func arrived(at station: TransitStop) {
-        switch state {
-        case .found:
-            guard let trip else { return }
-            let from = (lastIndex ?? -1) + 1
-            if let j = trip.stopovers.indices.dropFirst(max(0, from)).first(where: { trip.stopovers[$0].stop.matches(station) }) {
-                lastIndex = j
-                nextIndex = j + 1 < trip.stopovers.count ? j + 1 : nil
-                refresh()
-            } else {
-                reset() // a stop that isn't on this route: you've changed
-            }
-        case .checking:
-            // Keep the candidates whose next (not cancelled) stop is this station.
-            candidates = candidates.compactMap { c in
-                let rest = c.trip.stopovers.indices.dropFirst(c.index + 1).filter { !c.trip.stopovers[$0].cancelled }
-                guard let j = rest.first, c.trip.stopovers[j].stop.matches(station) else { return nil }
-                return Candidate(trip: c.trip, index: j)
-            }
-            if candidates.count == 1 {
-                confirm(candidates[0])
-            } else if candidates.isEmpty {
+    private func apply(_ verdict: TransitMatcher.Verdict) {
+        switch verdict {
+        case .nothing:
+            if state == .checking {
                 state = .off
                 guess = nil
+                guessId = nil
             }
-        case .off:
-            break
-        }
-    }
-
-    private func departed(from station: TransitStop, at time: Date, course: Double?) {
-        guard state == .off, !busy else { return }
-        busy = true
-        let rejected = self.rejected
-        Task {
-            defer { Task { @MainActor in self.busy = false } }
-            guard let deps = try? await DBRest.departures(stopId: station.id,
-                                                          when: time.addingTimeInterval(-300), minutes: 10)
-            else { return }
-            let near = deps
-                .filter { !$0.cancelled && !rejected.contains($0.tripId) }
-                .filter { d in d.when.map { abs($0.timeIntervalSince(time)) <= 120 } ?? false }
-                .sorted { abs($0.when!.timeIntervalSince(time)) < abs($1.when!.timeIntervalSince(time)) }
-                .prefix(4)
-            var found: [Candidate] = []
-            for d in near {
-                guard let trip = try? await DBRest.trip(id: d.tripId), let i = trip.index(of: station),
-                      i + 1 < trip.stopovers.count else { continue }
-                // Its next stop should be ahead of you: within 75° of your course.
-                if let course, let from = station.location, let to = trip.stopovers[i + 1].stop.location {
-                    let bearing = Self.bearing(from: from, to: to)
-                    var diff = abs(bearing - course).truncatingRemainder(dividingBy: 360)
-                    if diff > 180 { diff = 360 - diff }
-                    if diff > 75 { continue }
+        case .probably(let id):
+            state = .checking
+            guard guessId != id else { return }
+            guessId = id
+            if let cached = guessCache[id] {
+                guess = cached
+                return
+            }
+            Task {
+                let trip = try? await Motis.trip(id: id)
+                await MainActor.run {
+                    if let trip { self.guessCache[id] = trip }
+                    if self.guessId == id, self.state == .checking { self.guess = trip }
                 }
-                found.append(Candidate(trip: trip, index: i))
             }
+        case .found(let id):
+            confirm(id)
+        }
+    }
+
+    private func confirm(_ id: String) {
+        busy = true
+        let cached = guessCache[id]
+        Task {
+            var fetched = cached
+            if fetched == nil { fetched = try? await Motis.trip(id: id) }
+            if let t = fetched, t.isUnnamed { fetched = await Self.named(t) ?? t }
+            let result = fetched
             await MainActor.run {
-                guard self.state == .off, !found.isEmpty else { return }
-                self.candidates = found
-                self.lastIndex = nil
-                self.state = .checking
-                self.settleCandidates()
+                self.busy = false
+                guard let found = result else {
+                    self.nextPoll = .distantPast // try again on the next fix
+                    return
+                }
+                self.trip = found
+                self.guess = nil
+                self.guessId = nil
+                self.guessCache = [:]
+                self.state = .found
+                self.offRouteSince = nil
+                self.lastRefresh = Date()
+                self.lastTrack = .distantPast
             }
         }
     }
 
-    private func settleCandidates() {
-        guess = candidates.first?.trip
-        if candidates.isEmpty {
-            state = .off
-        }
+    /// Some live feeds add a vehicle as a separate, unnamed trip ("?") that duplicates the
+    /// scheduled one. Find the named trip calling at the same next stop at the same time,
+    /// with the same destination.
+    private static func named(_ trip: TransitTrip) async -> TransitTrip? {
+        let now = Date()
+        guard let stop = trip.stopovers.first(where: { ($0.time ?? .distantPast) > now.addingTimeInterval(30) }),
+              let time = stop.time,
+              let times = try? await Motis.stopTimes(stopId: stop.stop.id, around: time) else { return nil }
+        let match = times
+            .filter { !$0.name.isEmpty && $0.name != "?" && $0.tripId != trip.id }
+            .filter { abs($0.time.timeIntervalSince(time)) <= 90 && $0.headsign == trip.direction }
+            .min { abs($0.time.timeIntervalSince(time)) < abs($1.time.timeIntervalSince(time)) }
+        guard let match else { return nil }
+        return try? await Motis.trip(id: match.tripId)
     }
 
-    private func confirm(_ c: Candidate) {
-        trip = c.trip
-        guess = nil
-        lastIndex = c.index
-        nextIndex = c.index + 1 < c.trip.stopovers.count ? c.index + 1 : nil
-        candidates = []
-        state = .found
-        refresh()
+    // MARK: Following
+
+    /// Where you are along the trip, on the phone; every 5 s.
+    private func follow(_ fix: TransitMatcher.Fix, stopped: TimeInterval) {
+        guard let trip, fix.time.timeIntervalSince(lastTrack) >= 5 else { return }
+        lastTrack = fix.time
+        let frame = LocalFrame(fix.coordinate)
+        // Without a shape from the feed, stop to stop.
+        let shape = trip.shape.count >= 2 ? trip.shape : trip.stopovers.compactMap { $0.stop.coordinate }
+        let line = LocalLine(shape, frame: frame)
+        let me = line.project(.zero)
+
+        // Off its route for a minute and a half while moving: you've changed.
+        let straight = shape.count <= trip.stopovers.count + 1
+        if me.offset > (straight ? 800 : 300) && fix.speed > 3 {
+            offRouteSince = offRouteSince ?? fix.time
+            if fix.time.timeIntervalSince(offRouteSince!) > 90 {
+                reset()
+                return
+            }
+        } else {
+            offRouteSince = nil
+        }
+
+        let alongs = trip.stopovers.map { s in s.stop.coordinate.map { line.project(frame.xy($0)).along } ?? 0 }
+        nextIndex = alongs.indices.first { alongs[$0] > me.along + 40 }
+        progress = line.length > 0 ? min(1, me.along / line.length) : nil
+
+        // At the end of the line.
+        if nextIndex == nil && stopped > 120 {
+            reset()
+            return
+        }
+        if Date().timeIntervalSince(lastRefresh) > 120 { refresh() }
     }
 
     /// Fresh delays and platforms.
@@ -421,22 +336,11 @@ final class TransitFinder: ObservableObject {
         lastRefresh = Date()
         busy = true
         Task {
-            let fresh = try? await DBRest.trip(id: id)
+            let fresh = try? await Motis.trip(id: id)
             await MainActor.run {
                 self.busy = false
-                if let fresh, self.trip?.id == id, fresh.stopovers.count == self.trip?.stopovers.count {
-                    self.trip = fresh
-                }
+                if let fresh, self.trip?.id == id { self.trip = fresh }
             }
         }
-    }
-
-    private static func bearing(from a: CLLocation, to b: CLLocation) -> Double {
-        let φ1 = a.coordinate.latitude * .pi / 180, φ2 = b.coordinate.latitude * .pi / 180
-        let Δλ = (b.coordinate.longitude - a.coordinate.longitude) * .pi / 180
-        let y = sin(Δλ) * cos(φ2)
-        let x = cos(φ1) * sin(φ2) - sin(φ1) * cos(φ2) * cos(Δλ)
-        let θ = atan2(y, x) * 180 / .pi
-        return θ < 0 ? θ + 360 : θ
     }
 }
