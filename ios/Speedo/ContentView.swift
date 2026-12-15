@@ -303,6 +303,8 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .tint(.primary)
+            // Frosted like the cards, so the travel backdrop (bus lane markings) can't show through the label.
+            .background(.regularMaterial, in: Capsule())
         }
         .controlSize(.large)
         .font(.headline)
