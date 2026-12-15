@@ -40,6 +40,8 @@ assets = app_group.new_reference('Assets.xcassets')
 app.resources_build_phase.add_file_reference(assets)
 privacy = app_group.new_reference('PrivacyInfo.xcprivacy')
 app.resources_build_phase.add_file_reference(privacy)
+# StoreKit test config: in the project for editing, not in any target.
+proj.main_group.new_reference('Lancetta.storekit')
 
 # Embed the widget extension in the app
 app.add_dependency(ext)
@@ -94,4 +96,15 @@ proj.save
 scheme = Xcodeproj::XCScheme.new
 scheme.configure_with_targets(app, nil, launch_target: true)
 scheme.save_as(path, 'Speedo', true)
+
+# Run the app against Lancetta.storekit, so the trial and purchase work in Xcode
+# without App Store Connect. The path is relative to the project's workspace.
+scheme_file = File.join(path, 'xcshareddata', 'xcschemes', 'Speedo.xcscheme')
+xml = File.read(scheme_file)
+xml.sub!('   </LaunchAction>',
+         "      <StoreKitConfigurationFileReference\n" \
+         "         identifier = \"../../Lancetta.storekit\">\n" \
+         "      </StoreKitConfigurationFileReference>\n" \
+         "   </LaunchAction>")
+File.write(scheme_file, xml)
 puts "Wrote #{path}"

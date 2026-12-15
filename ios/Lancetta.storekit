@@ -1,0 +1,53 @@
+{
+  "identifier" : "5B1C2D3E",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6A11F0C1",
+      "localizations" : [
+        {
+          "description" : "Dynamic Island, background tracking and trip stats. One-time purchase.",
+          "displayName" : "Lancetta Pro",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "lancetta.pro",
+      "referenceName" : "Lancetta Pro",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.0",
+      "familyShareable" : false,
+      "internalID" : "6A11F0C2",
+      "localizations" : [
+        {
+          "description" : "Try Lancetta Pro free for 7 days. Not renewed or charged.",
+          "displayName" : "7-Day Trial",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "lancetta.trial.7day",
+      "referenceName" : "7-Day Trial",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

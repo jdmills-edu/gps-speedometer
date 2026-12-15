@@ -2,7 +2,9 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var t: SpeedTracker
+    @EnvironmentObject private var store: Store
     @Environment(\.verticalSizeClass) private var verticalSize
+    @State private var showPaywall = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -19,6 +21,7 @@ struct ContentView: View {
                             stats
                             Spacer(minLength: 0)
                             controls
+                            proLine
                             message(lines: 1)
                         }
                         .frame(maxWidth: 420)
@@ -31,6 +34,7 @@ struct ContentView: View {
                     AccelPanel()
                     stats
                     controls
+                    proLine
                     message(lines: 3)
                 }
             }
@@ -38,6 +42,41 @@ struct ContentView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .sheet(isPresented: $showPaywall) {
+            PaywallView().environmentObject(store)
+        }
+    }
+
+    /// One quiet line under the buttons; nothing at all once Pro is bought.
+    @ViewBuilder private var proLine: some View {
+        switch store.access {
+        case .trialAvailable:
+            Button("Try Pro free for 7 days") { showPaywall = true }
+                .font(.subheadline.weight(.semibold))
+                .tint(.speedoRed)
+        case .trial(let end):
+            Button { showPaywall = true } label: {
+                Text("Pro trial: \(Self.timeLeft(until: end)) left · \(Text("Unlock \(store.priceText)").bold())")
+            }
+            .font(.subheadline)
+            .tint(.secondary)
+        case .trialEnded:
+            Button("Trial ended · Unlock Pro for \(store.priceText)") { showPaywall = true }
+                .font(.subheadline.weight(.semibold))
+                .tint(.speedoRed)
+        case .pro, .loading:
+            EmptyView()
+        }
+    }
+
+    private static func timeLeft(until end: Date) -> String {
+        let secs = max(0, end.timeIntervalSinceNow)
+        if secs >= 86_400 {
+            let days = Int((secs / 86_400).rounded(.up))
+            return days == 1 ? "1 day" : "\(days) days"
+        }
+        let hours = Int((secs / 3_600).rounded(.up))
+        return hours <= 1 ? "under an hour" : "\(hours) hours"
     }
 
     private var header: some View {
@@ -71,9 +110,9 @@ struct ContentView: View {
 
     private var stats: some View {
         LazyVGrid(columns: columns, spacing: 8) {
-            Stat(label: "Max", value: t.maxText)
-            Stat(label: "Average", value: t.averageText)
-            Stat(label: "Distance", value: t.distanceText)
+            Stat(label: "Max", value: t.maxText, locked: !store.hasPro) { showPaywall = true }
+            Stat(label: "Average", value: t.averageText, locked: !store.hasPro) { showPaywall = true }
+            Stat(label: "Distance", value: t.distanceText, locked: !store.hasPro) { showPaywall = true }
             Stat(label: "Accuracy", value: t.accuracyText)
             Stat(label: "Heading", value: t.headingText)
             Stat(label: "Source", value: t.source)
@@ -220,20 +259,33 @@ private struct SmallStat: View {
 private struct Stat: View {
     let label: String
     let value: String
+    var locked = false
+    var onLockedTap: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            if locked {
+                Label("Pro", systemImage: "lock.fill")
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                Text(value)
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(Panel(radius: 14))
+        .contentShape(Rectangle())
+        .onTapGesture { if locked { onLockedTap() } }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(locked ? "Pro feature. Double-tap to learn more." : "")
     }
 }
 
@@ -247,5 +299,7 @@ private struct Panel: View {
 }
 
 #Preview {
-    ContentView().environmentObject(SpeedTracker())
+    ContentView()
+        .environmentObject(SpeedTracker())
+        .environmentObject(Store())
 }

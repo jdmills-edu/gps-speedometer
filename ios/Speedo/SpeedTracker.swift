@@ -59,6 +59,16 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// When the trip clock in the Live Activity started: Start, or Reset trip.
     private(set) var tripStart = Date()
 
+    /// Pro (purchased or in trial) enables background tracking and the Live Activity.
+    /// Set by the app from Store.hasPro; takes effect immediately, even mid-trip.
+    var proEnabled = false {
+        didSet {
+            guard proEnabled != oldValue, isRunning else { return }
+            manager.allowsBackgroundLocationUpdates = proEnabled
+            if proEnabled { startLiveActivity() } else { endAllActivities() }
+        }
+    }
+
     private let manager = CLLocationManager()
     private var last: CLLocation?
     private var wantsStart = false
@@ -155,9 +165,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
 
     private func begin() {
-        // Keep receiving fixes (and updating the Dynamic Island) after leaving the app.
+        // Pro: keep receiving fixes (and updating the Dynamic Island) after leaving the app.
         // Requires UIBackgroundModes = location in Info.plist.
-        manager.allowsBackgroundLocationUpdates = true
+        manager.allowsBackgroundLocationUpdates = proEnabled
         manager.showsBackgroundLocationIndicator = true
         manager.startUpdatingLocation()
         isRunning = true
@@ -165,7 +175,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         message = nil
         tripStart = Date()
         UIApplication.shared.isIdleTimerDisabled = true
-        startLiveActivity()
+        if proEnabled { startLiveActivity() }
     }
 
     // MARK: CLLocationManagerDelegate
