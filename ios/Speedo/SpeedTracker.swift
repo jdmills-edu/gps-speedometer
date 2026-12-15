@@ -254,7 +254,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         source = src
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
         status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
-        if proEnabled, good { landmarks.update(location: c, course: course, speed: s ?? 0) }
+        if proEnabled, good { landmarks.update(location: c, course: course, speed: s ?? 0, unit: unit) }
     }
 
     // MARK: Live Activity

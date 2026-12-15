@@ -21,6 +21,7 @@
 		66891C8CD016B4ADE14D4812 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */; };
 		72D5E7B891E7F590BBE10DF7 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC92C89B402480A598ACCBB /* IslandViews.swift */; };
 		7DA09557278982FC43850FFF /* DemoDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144F6B522F4D65DB04CA0612 /* DemoDrive.swift */; };
+		83408EBC4ABD8DC074C13F1A /* Atlas.json in Resources */ = {isa = PBXBuildFile; fileRef = EA9489DF0F2922B2639E9A13 /* Atlas.json */; };
 		905CFA0FAF8932499F46969F /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0BEC86EBC54858F901ACEAC /* Store.swift */; };
 		9BE6624A8D70193815BD9B31 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E8CC507CCB5042684121938 /* Foundation.framework */; };
 		A529C3B960455C7595292128 /* SpeedActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */; };
@@ -79,6 +80,7 @@
 		D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedActivityAttributes.swift; sourceTree = "<group>"; };
 		D2A67AA1EC53D22B08EDDC6B /* Speedo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Speedo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D535A46454D0A79F8F9A2460 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		EA9489DF0F2922B2639E9A13 /* Atlas.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlas.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -185,6 +187,7 @@
 				A0BEC86EBC54858F901ACEAC /* Store.swift */,
 				330D7E271832E71611BCF9F0 /* PaywallView.swift */,
 				6FB9C7F566631D639F17AC4F /* Landmarks.swift */,
+				EA9489DF0F2922B2639E9A13 /* Atlas.json */,
 			);
 			name = Speedo;
 			path = Speedo;
@@ -273,6 +276,7 @@
 			files = (
 				6208F460AA79AD14651CD472 /* Assets.xcassets in Resources */,
 				4B8D70D02052FB6111783A0E /* PrivacyInfo.xcprivacy in Resources */,
+				83408EBC4ABD8DC074C13F1A /* Atlas.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

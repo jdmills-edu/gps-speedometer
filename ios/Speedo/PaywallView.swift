@@ -29,7 +29,7 @@ struct PaywallView: View {
                     Feature(icon: "chart.bar.fill", title: "Trip stats",
                             detail: "Max speed, moving average and distance.")
                     Feature(icon: "binoculars.fill", title: "Landmarks ahead",
-                            detail: "What's coming up on your left and right, read out as you pass.")
+                            detail: "What's coming up on your left and right, read out as you pass. In flight: mountains, lakes, rivers and cities from the window, offline.")
                 }
                 .padding(.vertical, 6)
 

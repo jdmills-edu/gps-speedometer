@@ -40,6 +40,8 @@ assets = app_group.new_reference('Assets.xcassets')
 app.resources_build_phase.add_file_reference(assets)
 privacy = app_group.new_reference('PrivacyInfo.xcprivacy')
 app.resources_build_phase.add_file_reference(privacy)
+# Offline landmarks for flight mode (scripts/build-atlas.py).
+app.resources_build_phase.add_file_reference(app_group.new_reference('Atlas.json'))
 # StoreKit test config: in the project for editing, not in any target.
 proj.main_group.new_reference('Lancetta.storekit')
 

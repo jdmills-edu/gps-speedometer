@@ -227,8 +227,20 @@ private struct AheadPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Label("Ahead", systemImage: "binoculars.fill")
-                    .font(.subheadline.weight(.semibold))
+                if hasPro {
+                    // The title doubles as the mode menu: Automatic, Ground or Flight.
+                    Menu {
+                        Picker("Mode", selection: $ahead.modeSetting) {
+                            ForEach(ModeSetting.allCases) { Text($0.label).tag($0) }
+                        }
+                    } label: {
+                        title
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Choose automatic, ground or flight landmarks")
+                } else {
+                    title
+                }
                 Spacer()
                 if hasPro {
                     Button {
@@ -264,7 +276,7 @@ private struct AheadPanel: View {
                 ForEach(ahead.items.prefix(rows)) { item in
                     AheadRow(item: item, unit: t.unit)
                 }
-                Text("From Wikipedia")
+                Text(ahead.mode == .flight ? "Natural Earth · GeoNames (CC BY 4.0)" : "From Wikipedia")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -281,12 +293,23 @@ private struct AheadPanel: View {
         .onTapGesture { if !hasPro { onLocked() } }
     }
 
+    private var title: some View {
+        HStack(spacing: 4) {
+            Label(ahead.mode == .flight ? "Ahead · Flight" : "Ahead",
+                  systemImage: ahead.mode == .flight ? "airplane" : "binoculars.fill")
+            if hasPro {
+                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+    }
+
     private var emptyText: String {
         guard t.isRunning else { return "Landmarks along your way appear here while you're moving." }
         switch ahead.status {
         case .searching: return "Looking for landmarks…"
         case .failed: return "Couldn't reach Wikipedia. Trying again shortly."
-        case .ready: return "Nothing notable ahead right now."
+        case .ready: return ahead.mode == .flight ? "No major landmarks in view right now." : "Nothing notable ahead right now."
         case .idle, .waitingForMovement: return "Waiting until you're moving."
         }
     }

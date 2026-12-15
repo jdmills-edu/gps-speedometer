@@ -181,6 +181,32 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Flight mode
+
+Wikipedia can only search 10 km around a point, and a plane usually has no connection,
+so in flight the app switches to a built-in atlas, `Speedo/Atlas.json` (about 950 KB):
+mountain ranges, deserts, plateaus, islands, capes, waterfalls, lakes, seas, bays,
+straits, major rivers, and cities of 150,000 people or more.
+
+- **When:** Automatic switches to flight above about 380 km/h (faster than any train), or
+  above 2,500 m while doing more than 160 km/h, and back once you're down to taxiing speed.
+  Tap the panel's title to pin it to Ground or Flight instead.
+- **How far:** 70% of the distance to the horizon from your GPS altitude, 40 to 250 km
+  (about 250 km at cruising height). Bigger features count from further away: a city of
+  150,000 from about half that.
+- **Geometry:** distances are to the nearest part of an area or river, not its middle,
+  so "Sierra Nevada, 32 km left" means its edge. Over an area, or a river or city within
+  about the plane's altitude, it says **below you**.
+- **Spoken:** up to 2 minutes before the closest point, with the distance ("On your left,
+  about 20 miles away: Lake Tahoe. Lake."), at most one a minute.
+- GPS needs a window seat. It works in airplane mode, and so does the Live Activity.
+
+Regenerate the atlas with `scripts/build-atlas.py` (instructions inside). Sources:
+[Natural Earth](https://www.naturalearthdata.com) (public domain) and
+[GeoNames](https://www.geonames.org) cities (CC BY 4.0: the app credits it under the
+list in flight mode; keep that credit). There are no individual mountain peaks in these
+sources, so ranges stand in for them.
+
 **Before release:**
 - Add a contact (website or email) to `Wikipedia.userAgent` in `Landmarks.swift`, as
   [Wikimedia's User-Agent policy](https://meta.wikimedia.org/wiki/User-Agent_policy) asks.
@@ -189,6 +215,14 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   manifest already says this.
 - If App Review asks about the audio background mode: it's for spoken landmark
   alerts while the app runs in the background for location.
+
+## App icon
+
+A compass that is also a speedometer: a compass bezel with N E S W, the speed gauge
+inside it in the Dynamic Island's cool-to-hot colours (its gap at the bottom where S
+sits), and a compass needle pointing north-east, two-thirds up the gauge.
+`scripts/make-icon.py` draws it and writes the iOS icon, the paywall image and the
+web app icons.
 
 ## Adding files
 
