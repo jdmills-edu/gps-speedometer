@@ -38,6 +38,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published private(set) var movingTime: Double = 0  // s
     @Published private(set) var accuracy: Double?       // m
     @Published private(set) var course: Double?         // degrees
+    /// Which way the phone faces, degrees true (its top edge, or its back when held
+    /// upright). nil without a compass or when it's unreliable, as it often is in a train.
+    @Published private(set) var heading: Double?
     @Published private(set) var source = "--"
     @Published private(set) var status = FixStatus.notStarted
     @Published private(set) var message: String? = "Speed comes from your iPhone's GPS. Keep it where it can see the sky."
@@ -94,6 +97,16 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         manager.activityType = .automotiveNavigation
         manager.distanceFilter = kCLDistanceFilterNone
         manager.pausesLocationUpdatesAutomatically = false
+        manager.headingFilter = 3
+        // Keep the compass in step with how the phone is held (the app rotates).
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            let o = UIDevice.current.orientation
+            guard [.portrait, .portraitUpsideDown, .landscapeLeft, .landscapeRight].contains(o),
+                  let co = CLDeviceOrientation(rawValue: Int32(o.rawValue)) else { return }
+            self?.manager.headingOrientation = co
+        }
         // Clean up a Live Activity left behind if the app was killed mid-trip.
         endAllActivities()
     }
@@ -150,6 +163,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     func stop() {
         manager.stopUpdatingLocation()
+        manager.stopUpdatingHeading()
+        heading = nil
+        landmarks.facingBackwards = false
         manager.allowsBackgroundLocationUpdates = false
         isRunning = false
         last = nil
@@ -181,6 +197,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         manager.allowsBackgroundLocationUpdates = proEnabled
         manager.showsBackgroundLocationIndicator = true
         manager.startUpdatingLocation()
+        if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
         isRunning = true
         status = .searching
         message = nil
@@ -209,6 +226,22 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         locations.forEach(process)
         updateLiveActivity()
     }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading h: CLHeading) {
+        // Steel and motors in a train upset the compass; past ±30° it's no help.
+        let ok = h.headingAccuracy >= 0 && h.headingAccuracy <= 30
+        let value = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
+        heading = ok ? value : nil
+        if heading == nil { landmarks.facingBackwards = false } // unknown: assume forward
+        if let hd = heading, let c = course, (speed ?? 0) > 3 {
+            var d = abs(hd - c).truncatingRemainder(dividingBy: 360)
+            if d > 180 { d = 360 - d }
+            // Hysteresis, so it doesn't flip while the phone is held sideways.
+            if d > 125 { landmarks.facingBackwards = true } else if d < 55 { landmarks.facingBackwards = false }
+        }
+    }
+
+    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { false }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         guard let e = error as? CLError else { return }

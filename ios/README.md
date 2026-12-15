@@ -182,6 +182,16 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Facing backwards: the dual pointer
+
+Each landmark has a small dial. The red arrow points at the landmark from where the phone
+is facing (the compass), and the grey notch on the rim is your direction of travel (GPS).
+Facing forward the notch is at the top; sitting backwards on a train it's at the bottom,
+the panel header says "facing backwards", and spoken alerts swap left and right ("Coming
+up on your left"). The compass is often upset inside a train (steel, motors): when iOS
+rates it worse than ±30°, the dial falls back to the travel direction (notch at the top),
+as before. The Dynamic Island and Lock Screen stay relative to the direction of travel.
+
 ### Flight mode
 
 Wikipedia can only search 10 km around a point, and a plane usually has no connection,

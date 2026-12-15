@@ -287,7 +287,7 @@ private struct AheadPanel: View {
                 placeholder(emptyText)
             } else {
                 ForEach(ahead.items.prefix(rows)) { item in
-                    AheadRow(item: item, unit: t.unit)
+                    AheadRow(item: item, unit: t.unit, phoneHeading: t.heading)
                 }
                 Text(ahead.mode == .flight ? "Natural Earth · GeoNames (CC BY 4.0)" : "From Wikipedia")
                     .font(.caption2)
@@ -313,9 +313,17 @@ private struct AheadPanel: View {
             if hasPro {
                 Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
             }
+            if facingBackwards {
+                Text("· facing backwards")
+                    .font(.caption.weight(.regular))
+                    .foregroundStyle(.secondary)
+            }
         }
         .font(.subheadline.weight(.semibold))
     }
+
+    /// The phone faces against the direction of travel (sitting backwards on a train).
+    private var facingBackwards: Bool { t.isRunning && t.heading != nil && ahead.facingBackwards }
 
     private var emptyText: String {
         guard t.isRunning else { return "Landmarks along your way appear here while you're moving." }
@@ -339,15 +347,13 @@ private struct AheadPanel: View {
 private struct AheadRow: View {
     let item: AheadItem
     let unit: SpeedUnit
+    /// Compass heading of the phone; nil falls back to "the phone faces the way you travel".
+    let phoneHeading: Double?
 
     var body: some View {
         let row = HStack(spacing: 10) {
-            Image(systemName: "location.north.fill")
-                .font(.system(size: 15, weight: .bold))
-                .rotationEffect(.degrees(item.bearing))
-                .animation(.easeInOut, value: Int(item.bearing))
-                .foregroundStyle(Color.speedoRed)
-                .frame(width: 22)
+            DualPointer(target: angle(item.trueBearing), travel: angle(item.course))
+                .frame(width: 26, height: 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.landmark.title)
@@ -368,6 +374,43 @@ private struct AheadRow: View {
         } else {
             row
         }
+    }
+}
+
+extension AheadRow {
+    /// Degrees clockwise from the top of the phone.
+    private func angle(_ trueBearing: Double) -> Double {
+        let facing = phoneHeading ?? item.course
+        var d = (trueBearing - facing).truncatingRemainder(dividingBy: 360)
+        if d > 180 { d -= 360 }
+        if d < -180 { d += 360 }
+        return d
+    }
+}
+
+/// A small dial: the red arrow points at the landmark from where the phone is facing; the
+/// grey notch on the rim is your direction of travel. Facing forward, the notch is at the
+/// top; sitting backwards on a train, it's at the bottom and the arrow still points true.
+private struct DualPointer: View {
+    let target: Double
+    let travel: Double
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1.5)
+            // Direction of travel: a notch on the rim.
+            Image(systemName: "arrowtriangle.up.fill")
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(.secondary)
+                .offset(y: -10)
+                .rotationEffect(.degrees(travel))
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.speedoRed)
+                .rotationEffect(.degrees(target))
+        }
+        .animation(.easeInOut(duration: 0.25), value: Int(target))
+        .animation(.easeInOut(duration: 0.25), value: Int(travel))
     }
 }
 

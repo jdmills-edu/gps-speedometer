@@ -73,6 +73,11 @@ struct AheadItem: Identifiable, Equatable {
     let eta: TimeInterval?   // until the closest point, at the current speed
     let below: Bool          // flight: you're over it, or nearly
     let score: Double
+    /// Your direction of travel (degrees true) that `bearing` is measured from.
+    var course: Double = 0
+
+    /// Compass bearing to it from you, degrees true.
+    var trueBearing: Double { (course + bearing + 360).truncatingRemainder(dividingBy: 360) }
 
     var id: Int { landmark.id }
 
@@ -263,6 +268,10 @@ final class LandmarkTracker: ObservableObject {
     }
 
     /// Speak each landmark once.
+    /// Set from the compass: the phone faces against the direction of travel (sitting
+    /// backwards on a train), so spoken left and right swap.
+    var facingBackwards = false
+
     @Published var speak: Bool {
         didSet {
             UserDefaults.standard.set(speak, forKey: "speakLandmarks")
@@ -404,7 +413,7 @@ final class LandmarkTracker: ObservableObject {
             if shown.contains(l.id) { score += 0.6 } // keep the list steady
             return AheadItem(landmark: l, distance: g.distance, bearing: g.bearing, along: g.along,
                              offset: g.offset, eta: g.along > 0 ? g.along / fix.speed : 0,
-                             below: false, score: score)
+                             below: false, score: score, course: fix.course)
         }
     }
 
@@ -458,7 +467,7 @@ final class LandmarkTracker: ObservableObject {
             out.append(AheadItem(landmark: l, distance: below ? 0 : bestG.distance, bearing: bestG.bearing,
                                  along: below ? 0 : bestG.along, offset: bestG.offset,
                                  eta: bestG.along > 0 && !below ? bestG.along / fix.speed : 0,
-                                 below: below, score: score))
+                                 below: below, score: score, course: fix.course))
         }
         return out
     }
@@ -472,7 +481,7 @@ final class LandmarkTracker: ObservableObject {
         let top = candidates.sorted { $0.score > $1.score }.prefix(3).sorted { $0.along < $1.along }
         items = Array(top)
         if mode == .flight || !fetching || !items.isEmpty { status = .ready }
-        if speak { announcer.consider(items, flight: mode == .flight, unit: unit) }
+        if speak { announcer.consider(items, flight: mode == .flight, unit: unit, backwards: facingBackwards) }
     }
 
     private static func geometry(from here: CLLocationCoordinate2D, to p: (lat: Double, lon: Double), course: Double)
@@ -524,7 +533,8 @@ private final class Announcer: NSObject, AVSpeechSynthesizerDelegate {
         synth.stopSpeaking(at: .immediate)
     }
 
-    func consider(_ items: [AheadItem], flight: Bool, unit: SpeedUnit) {
+    /// `backwards`: you face against the direction of travel, so left and right swap.
+    func consider(_ items: [AheadItem], flight: Bool, unit: SpeedUnit, backwards: Bool = false) {
         guard !synth.isSpeaking, Date().timeIntervalSince(lastSpoke) >= (flight ? 60 : 8) else { return }
         for item in items where !spoken.contains(item.id) {
             let eta = item.eta ?? .infinity
@@ -539,21 +549,21 @@ private final class Announcer: NSObject, AVSpeechSynthesizerDelegate {
             guard ok else { continue }
             spoken.insert(item.id)
             lastSpoke = Date()
-            say(phrase(for: item, flight: flight, unit: unit))
+            say(phrase(for: item, flight: flight, unit: unit, backwards: backwards))
             return // one at a time
         }
     }
 
-    private func phrase(for item: AheadItem, flight: Bool, unit: SpeedUnit) -> String {
+    private func phrase(for item: AheadItem, flight: Bool, unit: SpeedUnit, backwards: Bool) -> String {
         let name = item.landmark.title
         var text: String
         switch item.side {
         case .below:
             text = "Below you: \(name)."
         case .ahead:
-            text = "Ahead: \(name)."
+            text = backwards ? "Coming up behind you: \(name)." : "Ahead: \(name)."
         case .left, .right:
-            let side = item.side == .left ? "left" : "right"
+            let side = (item.side == .left) != backwards ? "left" : "right"
             if flight {
                 let miles = unit == .mph
                 let v = Int((item.distance / (miles ? 1_609.344 : 1_000)).rounded())
