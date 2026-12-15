@@ -15,6 +15,10 @@ import Foundation
 //      polls and a matching stop, or 2½ minutes of consistent polls.
 //   4. Then the whole trip is fetched (every stop, live times, platforms) and followed on
 //      the phone, refreshed every 2 minutes. Leaving its route ends it.
+//   5. Changing vehicles: while following, moving against the route for 45 s, or running
+//      more than 5 minutes off its timetable for a minute, ends it. And after each stop,
+//      one vehicle check: if your trip no longer fits but another vehicle does, twice in a
+//      row, matching starts again from those two checks.
 //
 // In a car nothing will match, so polling backs off to every 2 and then 5 minutes.
 // Positions are rounded to 0.01° (about 1 km) before they're sent.
@@ -135,6 +139,13 @@ final class TransitFinder: ObservableObject {
     private var lastTrack = Date.distantPast
     private var offRouteSince: Date?
     private var lastRefresh = Date.distantPast
+    // Changing vehicles (see `follow` and `recheck`).
+    private var againstSince: Date?
+    private var offTimetableSince: Date?
+    private var recheckAt: Date?
+    private var lastRecheck: (segments: [Motis.Segment], fix: TransitMatcher.Fix)?
+    /// Other ids for the trip being followed (an unnamed live duplicate it was resolved from).
+    private var aliases = Set<String>()
 
     func reset() {
         state = .off
@@ -148,6 +159,11 @@ final class TransitFinder: ObservableObject {
         nextPoll = .distantPast
         offRouteSince = nil
         stopChecked = false
+        againstSince = nil
+        offTimetableSince = nil
+        recheckAt = nil
+        lastRecheck = nil
+        aliases = []
     }
 
     /// "Yes, that's it": the rider confirms the guess, so follow it now.
@@ -179,6 +195,10 @@ final class TransitFinder: ObservableObject {
         if speed < 1 {
             if stoppedSince == nil { stoppedSince = t }
         } else if speed > 2 {
+            // Leaving a stop: 25 s on, check you're still on the same vehicle.
+            if state == .found, recheckAt == nil, let s = stoppedSince, t.timeIntervalSince(s) >= 20 {
+                recheckAt = t.addingTimeInterval(25)
+            }
             stoppedSince = nil
             stopChecked = false
         }
@@ -189,6 +209,10 @@ final class TransitFinder: ObservableObject {
         if state == .found {
             if stopped > 600 { reset(); return } // ten minutes still: you've got off
             follow(fix, stopped: stopped)
+            if state == .found, let r = recheckAt, t >= r, speed > 3, !busy {
+                recheckAt = nil
+                recheck(fix)
+            }
             return
         }
         if stopped > 600, state != .off || matcher.hasCandidates { reset() }
@@ -277,6 +301,7 @@ final class TransitFinder: ObservableObject {
             if fetched == nil { fetched = try? await Motis.trip(id: id) }
             if let t = fetched, t.isUnnamed { fetched = await Self.named(t) ?? t }
             let result = fetched
+            let alias: String? = result != nil && result!.id != id ? id : nil
             await MainActor.run {
                 self.busy = false
                 guard let found = result else {
@@ -291,6 +316,7 @@ final class TransitFinder: ObservableObject {
                 self.offRouteSince = nil
                 self.lastRefresh = Date()
                 self.lastTrack = .distantPast
+                self.aliases = alias.map { [$0] } ?? []
             }
         }
     }
@@ -335,7 +361,39 @@ final class TransitFinder: ObservableObject {
             offRouteSince = nil
         }
 
+        // Moving against the route for 45 s: the same line, the other way.
+        if let course = fix.course, let brg = me.bearing, fix.speed > 3, offRouteSince == nil {
+            var d = abs(course - brg).truncatingRemainder(dividingBy: 360)
+            if d > 180 { d = 360 - d }
+            if d > (straight ? 135 : 120) {
+                againstSince = againstSince ?? fix.time
+                if fix.time.timeIntervalSince(againstSince!) > 45 {
+                    reset()
+                    return
+                }
+            } else if d < 90 {
+                againstSince = nil
+            }
+        }
+
         let alongs = trip.stopovers.map { s in s.stop.coordinate.map { line.project(frame.xy($0)).along } ?? 0 }
+
+        // Between two stops, more than 5 minutes (8 without live data) from when this trip
+        // should be here, for a minute: a different vehicle on the same tracks.
+        if fix.speed > 3, offRouteSince == nil,
+           let due = Self.due(at: me.along, now: fix.time, stopovers: trip.stopovers, alongs: alongs) {
+            let live = trip.stopovers.contains { $0.delay != nil }
+            if abs(fix.time.timeIntervalSince(due)) > (live ? 300 : 480) {
+                offTimetableSince = offTimetableSince ?? fix.time
+                if fix.time.timeIntervalSince(offTimetableSince!) > 60 {
+                    reset()
+                    return
+                }
+            } else {
+                offTimetableSince = nil
+            }
+        }
+
         nextIndex = alongs.indices.first { alongs[$0] > me.along + 40 }
         progress = line.length > 0 ? min(1, me.along / line.length) : nil
 
@@ -345,6 +403,66 @@ final class TransitFinder: ObservableObject {
             return
         }
         if Date().timeIntervalSince(lastRefresh) > 120 { refresh() }
+    }
+
+    /// When the trip should pass `along` metres down its route: between the departure from
+    /// the stop before and the arrival at the stop after. A loop (the Ring) passes the same
+    /// spot every lap, so of every such pair, the one closest to `now`. Nil at a stop or
+    /// without times.
+    static func due(at along: Double, now: Date, stopovers: [Stopover], alongs: [Double]) -> Date? {
+        var prev: (a: Double, t: Date)?
+        var best: Date?
+        for (i, s) in stopovers.enumerated() where s.stop.coordinate != nil && !s.cancelled {
+            let a = alongs[i]
+            if let p = prev, let arr = s.arrival ?? s.departure,
+               a - p.a > 100, along - p.a > 50, a - along > 50 {
+                let t = p.t.addingTimeInterval(arr.timeIntervalSince(p.t) * (along - p.a) / (a - p.a))
+                if best == nil || abs(t.timeIntervalSince(now)) < abs(best!.timeIntervalSince(now)) { best = t }
+            }
+            prev = (s.departure ?? s.arrival).map { (a, $0) }
+        }
+        return best
+    }
+
+    /// After leaving a stop: does the trip still fit where you are? If it doesn't and another
+    /// vehicle does, twice running, you've changed: start matching from those two checks.
+    private func recheck(_ fix: TransitMatcher.Fix) {
+        guard let trip else { return }
+        busy = true
+        Task {
+            let segments = try? await Motis.vehicles(near: fix.coordinate,
+                                                     from: fix.time.addingTimeInterval(-90),
+                                                     to: fix.time.addingTimeInterval(90))
+            await MainActor.run {
+                self.busy = false
+                guard self.state == .found, self.trip?.id == trip.id, let segments else { return }
+                let ids = self.aliases.union([trip.id])
+                let name = TransitMatcher.normalize(trip.line)
+                let frame = LocalFrame(fix.coordinate)
+                var mine = 0.0, other = 0.0
+                for s in segments {
+                    let sc = TransitMatcher.score(s, fix: fix, frame: frame)
+                    let ours = s.tripIds.contains { ids.contains($0) }
+                        || (!trip.isUnnamed && TransitMatcher.normalize(s.name) == name)
+                    if ours { mine = max(mine, sc) } else { other = max(other, sc) }
+                }
+                guard mine < 0.15, other >= 0.5 else {
+                    self.lastRecheck = nil // still on it, or nothing to tell
+                    return
+                }
+                if let first = self.lastRecheck {
+                    // Twice: you've changed. Start over, with both checks as evidence.
+                    self.reset()
+                    self.matcher.observe(first.segments, fix: first.fix, ignoring: self.rejected)
+                    self.matcher.observe(segments, fix: fix, ignoring: self.rejected)
+                    self.nextPoll = fix.time.addingTimeInterval(30)
+                    self.apply(self.matcher.verdict())
+                } else {
+                    self.lastRecheck = (segments, fix)
+                    self.recheckAt = fix.time.addingTimeInterval(40)
+                }
+            }
+        }
     }
 
     /// Fresh delays and platforms.

@@ -14,8 +14,10 @@ func path(_ trip: TransitTrip, t0: Date, seconds: Double, step: Double, lag: Dou
     for s in trip.stopovers {
         guard let c = s.stop.coordinate else { continue }
         let a = line.project(frame.xy(c)).along
-        if let t = s.arrival { knots.append((t.timeIntervalSince1970, a)) }
-        if let t = s.departure { knots.append((t.timeIntervalSince1970, a)) }
+        // Timetables round to the minute: a "0 min" stop is really ~30 s standing.
+        let dwell = s.arrival != nil && s.arrival == s.departure ? 15.0 : 0
+        if let t = s.arrival { knots.append((t.timeIntervalSince1970 - dwell, a)) }
+        if let t = s.departure { knots.append((t.timeIntervalSince1970 + dwell, a)) }
     }
     knots.sort { $0.0 < $1.0 }
     func along(_ t: Double) -> Double {
@@ -82,14 +84,60 @@ func path(_ trip: TransitTrip, t0: Date, seconds: Double, step: Double, lag: Dou
     return "\(label) -> \(result)"
 }
 
+/// Ride trip A to the stop named `at`, wait on the platform, then ride trip B from there.
+@MainActor func transfer(_ a: String, _ b: String, at name: String, minutes: Double) async -> String {
+    guard let ta = try? await Motis.trip(id: a), let tb = try? await Motis.trip(id: b) else { return "xfer: trip fetch failed" }
+    guard let sa = ta.stopovers.first(where: { $0.stop.name.contains(name) }), let arr = sa.arrival,
+          let sb = tb.stopovers.first(where: { $0.stop.name.contains(name) }), let dep = sb.departure,
+          let c = sb.stop.coordinate else { return "xfer: no stop \(name)" }
+    let label = "\(ta.title)→\(ta.direction) then \(tb.title)→\(tb.direction) at \(name)"
+    print("== \(label): arrive \(arr), depart \(dep)")
+    let lag = 20.0
+    let t0 = arr.addingTimeInterval(-8 * 60)
+    var fixes = path(ta, t0: t0, seconds: arr.timeIntervalSince(t0) + lag + 15, step: 5, lag: lag)
+    var t = arr.addingTimeInterval(lag + 15)
+    while t < dep.addingTimeInterval(lag) {
+        let j = { Double.random(in: -0.00005...0.00005) }
+        fixes.append(SimFix(t: t, c: .init(latitude: c.latitude + j(), longitude: c.longitude + j()), course: nil, speed: 0))
+        t = t.addingTimeInterval(5)
+    }
+    fixes += path(tb, t0: t, seconds: minutes * 60, step: 5, lag: lag)
+    let finder = TransitFinder()
+    var last = "", firstOnB: Double?, wasOnA = false
+    for f in fixes {
+        finder.update(location: CLLocation(coordinate: f.c, timestamp: f.t), speed: f.speed, course: f.course)
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        var s = "\(finder.state)"
+        if let g = finder.guess { s += " guess=\(g.title)→\(g.direction)" }
+        if let tr = finder.trip { s += " trip=\(tr.title)→\(tr.direction) next=\(finder.next?.stop.name ?? "-")" }
+        if s != last {
+            print(String(format: "  t%+5.0fs (vs B dep) v=%4.1f ", f.t.timeIntervalSince(dep), f.speed) + s)
+            last = s
+        }
+        if finder.state == .found, let tr = finder.trip {
+            if tr.id == ta.id { wasOnA = true }
+            if tr.id == tb.id || (tr.direction == tb.direction && TransitMatcher.normalize(tr.title) == TransitMatcher.normalize(tb.title)),
+               firstOnB == nil, f.t > dep { firstOnB = f.t.timeIntervalSince(dep) }
+        }
+    }
+    let end = finder.trip.map { "\($0.title)→\($0.direction)" } ?? "\(finder.state)"
+    return "\(label) -> A found: \(wasOnA), B found after: \(firstOnB.map { "\(Int($0))s" } ?? "never"), end: \(end)"
+}
+
 @MainActor func main() async {
     let args = CommandLine.arguments.dropFirst()
     var results: [String] = []
     var i = args.startIndex
     while i < args.endIndex {
         let id = args[i]
+        if id == "xfer" {
+            let v = Array(args[i...].prefix(5))
+            results.append(await transfer(v[1], v[2], at: v[3], minutes: Double(v[4]) ?? 8))
+            i = args.index(i, offsetBy: 5)
+            continue
+        }
         let lag = Double(args[args.index(after: i)]) ?? 20
-        results.append(await ride(id, lag: lag, minutes: lag > 60 ? 6 : 7))
+        results.append(await ride(id, lag: lag, minutes: lag > 60 ? 6 : Double(ProcessInfo.processInfo.environment["MIN"] ?? "7")!))
         i = args.index(i, offsetBy: 2)
     }
     print("\nRESULTS")

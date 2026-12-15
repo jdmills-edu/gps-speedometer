@@ -182,6 +182,18 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Changing vehicles
+
+While a trip is followed, three things end it so the next vehicle can be found:
+moving against its route for 45 s (same line, other direction); running more than
+5 minutes (8 without live data) off its timetable for a minute between stops (another
+train on the same tracks; loops like the Ring compare with the nearest lap); and a vehicle
+check 25 s after leaving each stop where you stood 20 s or more: if your trip no longer
+fits and another vehicle does, twice running, matching restarts from those two checks.
+Simulated: S1 → S2 at Stuttgart Hbf (shared tunnel) switches 100 s after departure, S1 →
+S1 the other way in 4 minutes; 12-minute rides on S1, S41, S42, S7, U2 and M10 never
+reset. `run.sh xfer TRIP_A TRIP_B "Stop name" MINUTES` replays a change.
+
 ### Speed size
 
 In portrait, the speed shrinks to a strip when you're a passenger (a flight, train, tram

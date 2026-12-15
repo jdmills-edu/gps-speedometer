@@ -7,6 +7,7 @@
 #
 # TRIP is a MOTIS trip id (from /api/v6/map/trips or the app's details sheet); LAG is how
 # many seconds behind the vehicle you travel: 20 rides it, 150+ is a car following its route.
+#   run.sh xfer TRIP_A TRIP_B "Stop name" MINUTES   rides A to that stop, waits, rides B.
 # With no arguments, it picks a tram, a bus, an S-Bahn and a car-behind-a-bus in central Berlin.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
