@@ -60,7 +60,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(TravelBackground(travel: t.travel))
         .sheet(isPresented: $showPaywall) {
             PaywallView().environmentObject(store)
         }
@@ -76,7 +76,7 @@ struct ContentView: View {
     /// Portrait only: in landscape the speed has its own column anyway.
     private var compactSpeed: Bool {
         switch speedSize {
-        case .auto: return riding
+        case .auto: return riding || t.travel == .walking
         case .large: return false
         case .compact: return true
         }
@@ -104,6 +104,8 @@ struct ContentView: View {
             FlightCard()
         } else if store.hasPro && (transit.trip != nil || transit.guess != nil) {
             TransitCard()
+        } else if t.travel == .walking {
+            WalkPanel() // g and 0–60 mean nothing on foot
         } else {
             AccelPanel()
         }
@@ -142,77 +144,150 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
             Text("Lancetta").font(.headline)
+            if let label = t.travel.label {
+                Label(label, systemImage: t.travel.symbol)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.regularMaterial, in: Capsule())
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .id(t.travel)
+            }
             Spacer()
             Circle().fill(t.status.color).frame(width: 10, height: 10)
             Text(t.status.label).font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
+    /// The same gauge as the Dynamic Island and Lock Screen (the shared views draw both):
+    /// the arc and unit in the speed colour running cyan to magenta, a white number, the
+    /// speed bar with the trip's max, g chevrons, on a card tinted like the Lock Screen.
     private var speedPanel: some View {
-        VStack(spacing: 10) {
-            Text(t.speedText)
-                .font(.system(size: 220, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.3)
-                .contentTransition(.numericText())
-                .animation(.snappy, value: t.speedText)
-                .onTapGesture(perform: toggleSpeedSize)
-                .contextMenu { speedSizeMenu }
-                .accessibilityHint(verticalSize == .compact ? "" : "Tap to make the speed smaller")
-            Button(t.unit.rawValue) { t.unit = t.unit.next }
-                .font(.title3.weight(.semibold))
-                .buttonStyle(.bordered)
-                .tint(.secondary)
-                .accessibilityLabel("Units: \(t.unit.rawValue). Tap to switch.")
+        let m = t.islandModel
+        return VStack(spacing: 12) {
+            GeometryReader { geo in
+                let d = min(geo.size.width, geo.size.height)
+                SpeedArc(model: m, lineWidth: max(8, d * 0.055)) {
+                    VStack(spacing: 0) {
+                        Text(m.speedText)
+                            .font(.system(size: d * 0.40, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                            .contentTransition(.numericText())
+                            .animation(.snappy, value: m.speedText)
+                            .onTapGesture(perform: toggleSpeedSize)
+                            .contextMenu { speedSizeMenu }
+                            .accessibilityHint(verticalSize == .compact ? "" : "Tap to make the speed smaller")
+                        unitButton(m, size: max(15, d * 0.085))
+                        if t.travel == .walking {
+                            Text(t.paceText)
+                                .font(.system(size: max(13, d * 0.06), weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.7))
+                                .padding(.top, 4)
+                        }
+                    }
+                    .padding(d * 0.12)
+                }
+                .overlay(alignment: .bottom) {
+                    // In the arc's gap, like the island's compact gauge.
+                    if t.travel != .walking { GGlyph(model: m, size: max(12, d * 0.05)) }
+                }
+                .frame(width: d, height: d)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            SpeedBar(model: m, height: 7)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Panel())
+        .background(InstrumentCard(model: m))
     }
 
-    /// A strip instead of the big number, for when you're a passenger.
+    /// A strip instead of the big gauge, for when you're a passenger or on foot.
     private var compactSpeedPanel: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(t.speedText)
-                .font(.system(size: 64, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .contentTransition(.numericText())
-                .animation(.snappy, value: t.speedText)
-                .onTapGesture(perform: toggleSpeedSize)
-                .contextMenu { speedSizeMenu }
-                .accessibilityHint("Tap to make the speed larger")
-            Button(t.unit.rawValue) { t.unit = t.unit.next }
-                .font(.headline)
-                .buttonStyle(.bordered)
-                .tint(.secondary)
-                .accessibilityLabel("Units: \(t.unit.rawValue). Tap to switch.")
-            Spacer(minLength: 0)
-            if speedSize == .auto && riding {
-                Text("Auto")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+        let m = t.islandModel
+        return VStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                SpeedArc(model: m, lineWidth: 4.5) {
+                    if t.travel == .walking {
+                        Image(systemName: "figure.walk").font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(m.speedColor)
+                    } else {
+                        GGlyph(model: m, size: 13)
+                    }
+                }
+                .frame(width: 46, height: 46)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(m.speedText)
+                        .font(.system(size: 54, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: m.speedText)
+                        .onTapGesture(perform: toggleSpeedSize)
+                        .contextMenu { speedSizeMenu }
+                        .accessibilityHint("Tap to make the speed larger")
+                    unitButton(m, size: 15)
+                }
+                Spacer(minLength: 0)
+                if t.travel == .walking {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(t.paceText)
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                        Text("PACE").font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                } else if speedSize == .auto && riding {
+                    Text("Auto")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.45))
+                }
             }
+            SpeedBar(model: m, height: 5)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Panel())
+        .background(InstrumentCard(model: m))
+    }
+
+    /// The unit, in the speed colour as on the island; tap to switch units.
+    private func unitButton(_ m: IslandModel, size: CGFloat) -> some View {
+        Button(m.s.unit) { t.unit = t.unit.next }
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(m.speedColor)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Units: \(t.unit.rawValue). Tap to switch.")
     }
 
     private var stats: some View {
         LazyVGrid(columns: columns, spacing: 8) {
-            Stat(label: "Max", value: t.maxText, locked: !store.hasPro) { showPaywall = true }
-            Stat(label: "Average", value: t.averageText, locked: !store.hasPro) { showPaywall = true }
-            Stat(label: "Distance", value: t.distanceText, locked: !store.hasPro) { showPaywall = true }
-            Stat(label: "Accuracy", value: t.accuracyText)
-            Stat(label: "Heading", value: t.headingText)
-            Stat(label: "Source", value: t.source)
+            if t.travel == .walking {
+                // On foot: max and average speed mean little (steps and pace are above).
+                Stat(label: "Trip distance", value: t.distanceText, locked: !store.hasPro) { showPaywall = true }
+                Stat(label: "Accuracy", value: t.accuracyText)
+                Stat(label: "Heading", value: t.headingText)
+            } else {
+                drivingStats
+            }
         }
+    }
+
+    @ViewBuilder private var drivingStats: some View {
+        Stat(label: "Max", value: t.maxText, locked: !store.hasPro) { showPaywall = true }
+        Stat(label: "Average", value: t.averageText, locked: !store.hasPro) { showPaywall = true }
+        Stat(label: "Distance", value: t.distanceText, locked: !store.hasPro) { showPaywall = true }
+        Stat(label: "Accuracy", value: t.accuracyText)
+        Stat(label: "Heading", value: t.headingText)
+        Stat(label: "Source", value: t.source)
     }
 
     private var controls: some View {
@@ -387,7 +462,7 @@ private struct AheadPanel: View {
         .padding(.vertical, 9)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
+                .fill(.regularMaterial)
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(.separator)))
         )
         .contentShape(Rectangle())
@@ -604,11 +679,71 @@ enum SpeedSize: String, CaseIterable, Identifiable {
     }
 }
 
+/// The speed card: black, tinted by the speed colour like the Lock Screen banner.
+private struct InstrumentCard: View {
+    let model: IslandModel
+    var radius: CGFloat = 22
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            shape.fill(Color.black)
+            shape.fill(IslandColor.background(model.level, live: model.live))
+            shape.strokeBorder(Color.white.opacity(0.10))
+        }
+        .animation(.easeInOut(duration: 0.6), value: model.level)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// On foot, in place of the g-meter: steps, distance and time on this walk, and pace.
+private struct WalkPanel: View {
+    @EnvironmentObject private var t: SpeedTracker
+
+    var body: some View {
+        HStack(spacing: 0) {
+            cell("Steps", t.walk.steps.map { $0.formatted() } ?? "--", "shoeprints.fill")
+            Divider().frame(height: 30)
+            cell("This walk", t.walkDistanceText, "point.topleft.down.to.point.bottomright.curvepath")
+            Divider().frame(height: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Time", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                if let start = t.walk.walkStart {
+                    Text(start, style: .timer)
+                        .font(.system(.title3, design: .rounded).weight(.semibold))
+                        .monospacedDigit()
+                } else {
+                    Text("--").font(.system(.title3, design: .rounded).weight(.semibold))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 10)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Panel(radius: 18))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func cell(_ label: String, _ value: String, _ symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(label, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(.title3, design: .rounded).weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, label == "Steps" ? 0 : 10)
+    }
+}
+
 private struct Panel: View {
     var radius: CGFloat = 22
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Color(.secondarySystemGroupedBackground))
+            .fill(.regularMaterial)
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color(.separator)))
     }
 }

@@ -98,10 +98,11 @@ enum SpeedUnit: String, CaseIterable {
         }
     }
 
-    /// 0 when stopped (or unknown), else 1...gaugeLevels.
-    func gaugeLevel(_ metersPerSecond: Double?) -> Int {
-        guard let v = metersPerSecond, v >= 0.5 else { return 0 }
-        let l = Int((v / gaugeFullScale * Double(Self.gaugeLevels)).rounded())
+    /// 0 when stopped (or unknown), else 1...gaugeLevels. `scale` stretches the full scale
+    /// for the way you're travelling (0.1 on foot, 6 in the air).
+    func gaugeLevel(_ metersPerSecond: Double?, scale: Double = 1) -> Int {
+        guard let v = metersPerSecond, v >= (scale < 0.5 ? 0.3 : 0.5) else { return 0 }
+        let l = Int((v / (gaugeFullScale * scale) * Double(Self.gaugeLevels)).rounded())
         return min(Self.gaugeLevels, max(1, l))
     }
 }

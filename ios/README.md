@@ -182,6 +182,28 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Travel modes: theme, gauge and panels
+
+`Travel` (Travel.swift) is how you're moving: a flight or the identified vehicle's mode
+(train, metro, tram, bus, ferry), else the motion coprocessor (walking, cycling,
+driving; `WalkTracker`, Motion & Fitness permission), else driving above 20 km/h. Without
+motion permission, walking is 0.5–2.5 m/s for 90 s.
+
+- **Speed gauge**: the app draws the same shared views as the Dynamic Island and Lock
+  Screen (`SpeedArc`, `SpeedBar`, `GGlyph`, `IslandColor`) from the same state
+  (`SpeedTracker.islandModel`), on a black card tinted like the Lock Screen banner. The
+  gauge's full scale follows the mode, in the app and on the island alike: ~16 km/h on
+  foot, ~50 cycling, ~160 driving, bus and tram, ~320 on a train, ~960 flying.
+- **Background** (`TravelBackground.swift`): drifting clouds flying; speed lines with
+  rails and sleepers on a train; tunnel lights on the metro; the overhead wire on a tram;
+  lane markings on a bus; waves on a ferry; a dotted footpath walking. Faint, drawn in
+  code, dark-mode aware, still with Reduce Motion. Cards are translucent material.
+  Driving keeps the plain background. The header shows the mode ("Flying", "Walking").
+- **Walking**: the speed shrinks to a strip with your pace (min/km or min/mi); steps,
+  distance and time for this walk replace the g-meter; the stats drop max and average.
+  A walk ends after 5 minutes standing or 30 s faster than 20 km/h.
+- Debug builds: launch with `-travelPreview flight` (or any mode) to see a theme.
+
 ### Your stop
 
 In the trip's stop list (tap the transit card), tap the stop where you're getting off. A

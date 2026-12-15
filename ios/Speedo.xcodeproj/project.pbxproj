@@ -7,57 +7,59 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0788F4E6D6279105633766DE /* SpeedoWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9246439D729BF1A3815B6E2D /* SpeedoWidgetsBundle.swift */; };
-		0F92E6F5B547A787201C0AC3 /* SpeedTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */; };
-		2103F56C9546DCC110A624E3 /* SpeedoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */; };
-		21FD1FE38A31513039107408 /* Acceleration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5302D020516D981FF375402 /* Acceleration.swift */; };
-		22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C0B78D27FECE22994A9DA5 /* ContentView.swift */; };
-		2E80590DD8CA39F6862AA3FF /* TransitMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFB2632C8EBC25467F4AEDCA /* TransitMatcher.swift */; };
-		43453948E1673019569D906A /* IslandGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA1853D1DD72EC43DCAB9F27 /* IslandGallery.swift */; };
-		48263D98C60AEA34BDE60ECF /* Airports.json in Resources */ = {isa = PBXBuildFile; fileRef = 6968C034DEF533FAF8C2928B /* Airports.json */; };
-		4B8D70D02052FB6111783A0E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */; };
-		5A7630A367BD203E81EB783A /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */; };
-		5B2A26C0A1A3C0A9B164D4D9 /* Landmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FB9C7F566631D639F17AC4F /* Landmarks.swift */; };
-		5DA3E15A296ECFB68D91027F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E8CC507CCB5042684121938 /* Foundation.framework */; };
-		6208F460AA79AD14651CD472 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D535A46454D0A79F8F9A2460 /* Assets.xcassets */; };
-		64778F0BCCDD86B09D8591A0 /* Airlines.json in Resources */ = {isa = PBXBuildFile; fileRef = 5CD683DD9FFE42092E3AF59E /* Airlines.json */; };
-		66891C8CD016B4ADE14D4812 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */; };
-		72D5E7B891E7F590BBE10DF7 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC92C89B402480A598ACCBB /* IslandViews.swift */; };
-		7DA09557278982FC43850FFF /* DemoDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144F6B522F4D65DB04CA0612 /* DemoDrive.swift */; };
-		83408EBC4ABD8DC074C13F1A /* Atlas.json in Resources */ = {isa = PBXBuildFile; fileRef = EA9489DF0F2922B2639E9A13 /* Atlas.json */; };
-		905CFA0FAF8932499F46969F /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0BEC86EBC54858F901ACEAC /* Store.swift */; };
-		9BE6624A8D70193815BD9B31 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E8CC507CCB5042684121938 /* Foundation.framework */; };
-		A529C3B960455C7595292128 /* SpeedActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */; };
-		A91C66C3CDBC496B2A09C949 /* TransitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A500ECA23F4772917972D397 /* TransitViews.swift */; };
-		AA9166F99A4234A0B78E280B /* Motis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CA20DC957AFD0A253FBD46C /* Motis.swift */; };
-		B1613FB710A96A6062737C8D /* FlightViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCEBFEED6EBFA2E92EA112A /* FlightViews.swift */; };
-		BD59CA3AB788546BD87A4AC8 /* SpeedLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9552297CEAE2CC7F74B397DA /* SpeedLiveActivity.swift */; };
-		C37DC0210DFF59F69D778F52 /* SpeedoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 21F7FC9053707139C813F267 /* SpeedoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		C4F82586F4AF77D1FB0DCF91 /* SpeedActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */; };
-		CD1BED7D4F311A260FABCCE3 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC92C89B402480A598ACCBB /* IslandViews.swift */; };
-		D27818878754765EDAFDACF1 /* FlightFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BF170075B8057CC54B28427 /* FlightFinder.swift */; };
-		EE6015E31E730EF251D7F0B6 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330D7E271832E71611BCF9F0 /* PaywallView.swift */; };
-		EFAD4E104D5EC58E82B28E5A /* TransitFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0708814CADCC89ACE1DC3D /* TransitFinder.swift */; };
+		086041CA113AA3698658593D /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD44465EF37A9829599FCB51 /* ContentView.swift */; };
+		0ADB4E59181E0C5F67457512 /* SpeedLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9031CAEFE9A3C13FD5D55FA /* SpeedLiveActivity.swift */; };
+		0BF957C4D56B4A882B5FC04B /* TransitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7200993A3C8D31FC587BA58 /* TransitViews.swift */; };
+		0D3E370107FCA1E8918CD576 /* Landmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1DA8EDE7A9A7FB543239C10 /* Landmarks.swift */; };
+		0D6BF184DE1B32ADA03EBD88 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FA338B0D237BB0C49F806FD1 /* Foundation.framework */; };
+		0D7E591222452C6C7AD165D4 /* DemoDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1909D9E18CC0DDF5279915C /* DemoDrive.swift */; };
+		10B87880D3123EAEECB744DA /* TransitFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FAC8779DC327B12244FA79 /* TransitFinder.swift */; };
+		1363B9D7C7C0B8DE6405B763 /* SpeedoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 34A47D261FCB1CD5660358C3 /* SpeedoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1A2DCEA5BD076F2A5BC756E7 /* TravelBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A15D511D33E763F3CD5302A /* TravelBackground.swift */; };
+		1E7C98911D128BEA0B25EBFC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 85DE55D16D73B78278630D9F /* Assets.xcassets */; };
+		36D5757134FFD16E1BB1E602 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FA338B0D237BB0C49F806FD1 /* Foundation.framework */; };
+		4913208304D5CEDC5302356E /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E14334A3BE76FEB2EEFF507 /* Colors.swift */; };
+		643CFA8A29B67D58F6EA7FE8 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5354058465139205A33AF898 /* IslandViews.swift */; };
+		758E607FC6ED18BD3E8751A1 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E14334A3BE76FEB2EEFF507 /* Colors.swift */; };
+		84D8036B8FE598F673566767 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 585CA53828A55E9A69355AFF /* Store.swift */; };
+		858CAB7F410948AE62FB4ED5 /* IslandViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5354058465139205A33AF898 /* IslandViews.swift */; };
+		889F53B2C2D44F6CA1808EC9 /* FlightViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EABD8AF55E8064CB20DB79A /* FlightViews.swift */; };
+		8945043F70872866DF1E57BD /* SpeedoWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF558F9B8A9C7CE5C90A160 /* SpeedoWidgetsBundle.swift */; };
+		8C330DCEB85BDBB51F7E95D1 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A900797B93F0584C18C72A2 /* PaywallView.swift */; };
+		9148EEF190C589A9DB46FF6C /* Motis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04A3D9A78684E323B89C4E46 /* Motis.swift */; };
+		95E7CC2A81C82C2835FDE551 /* Airports.json in Resources */ = {isa = PBXBuildFile; fileRef = 42FADB1AF6BA1C873FF8905E /* Airports.json */; };
+		B2D4E4B974E0B0D985178E37 /* FlightFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2C657F2FF903DF18E903C4 /* FlightFinder.swift */; };
+		B5AEA05477706C96C8100612 /* SpeedoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23EA2F5E9A6A7CEA4BE88B8 /* SpeedoApp.swift */; };
+		B7EB90015D1A184142243DD8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B11846398F147A7FA2372FCE /* PrivacyInfo.xcprivacy */; };
+		BAC6AFC2D149F9E46A47E034 /* Travel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB1BD24A1F164A2DFA98EA5A /* Travel.swift */; };
+		BD48421CCE22E0BC08C344E4 /* Acceleration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04AFB32F54FB7519CC907572 /* Acceleration.swift */; };
+		C73C40EA25F4CB5CC1852613 /* Atlas.json in Resources */ = {isa = PBXBuildFile; fileRef = BCFAEB652BE47FB30CBCE82D /* Atlas.json */; };
+		C9B41A055CF98AF05A1924C8 /* Airlines.json in Resources */ = {isa = PBXBuildFile; fileRef = 6C2E87DAE7B3162396A0945A /* Airlines.json */; };
+		CD24A3F22F8836A2119208C3 /* SpeedActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8039744D1D95CFE5E13BF3 /* SpeedActivityAttributes.swift */; };
+		EDDC7E0FE3BD6CC9E1A31912 /* SpeedActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8039744D1D95CFE5E13BF3 /* SpeedActivityAttributes.swift */; };
+		FD3B619A58FE9953CC54F0B6 /* TransitMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63955AD1F722A780A4643ADE /* TransitMatcher.swift */; };
+		FDC06F31240E1878234BE869 /* IslandGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E5F05C4DAD6A7E07B6CB823 /* IslandGallery.swift */; };
+		FFB779FAB843953269528A8B /* SpeedTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCB8794FBC9B505C7C8621A /* SpeedTracker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		D47BF512205FCD418A7D944C /* PBXContainerItemProxy */ = {
+		26E8011C8B1606B145D715BE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = BA02C4E10870BC7FEBA122D7 /* Project object */;
+			containerPortal = AF68294C4DC4A58FB9352179 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 9655D1FA49F9472869DA8896;
+			remoteGlobalIDString = 09966CB9E53CDD9083E93E61;
 			remoteInfo = SpeedoWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		1AA554FFF72E170A7A467E86 /* Embed Foundation Extensions */ = {
+		317E7E1FD68C1954B4BBCE45 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				C37DC0210DFF59F69D778F52 /* SpeedoWidgets.appex in Embed Foundation Extensions */,
+				1363B9D7C7C0B8DE6405B763 /* SpeedoWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -65,168 +67,172 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		144F6B522F4D65DB04CA0612 /* DemoDrive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DemoDrive.swift; sourceTree = "<group>"; };
-		1EC92C89B402480A598ACCBB /* IslandViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandViews.swift; sourceTree = "<group>"; };
-		21F7FC9053707139C813F267 /* SpeedoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SpeedoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		330D7E271832E71611BCF9F0 /* PaywallView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
-		45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedTracker.swift; sourceTree = "<group>"; };
-		5C42B212EA90EC8222CDEED4 /* SpeedoWidgets-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "SpeedoWidgets-Info.plist"; sourceTree = "<group>"; };
-		5CD683DD9FFE42092E3AF59E /* Airlines.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Airlines.json; sourceTree = "<group>"; };
-		6968C034DEF533FAF8C2928B /* Airports.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Airports.json; sourceTree = "<group>"; };
-		6BF170075B8057CC54B28427 /* FlightFinder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlightFinder.swift; sourceTree = "<group>"; };
-		6FB9C7F566631D639F17AC4F /* Landmarks.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Landmarks.swift; sourceTree = "<group>"; };
-		7CA20DC957AFD0A253FBD46C /* Motis.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Motis.swift; sourceTree = "<group>"; };
-		80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedoApp.swift; sourceTree = "<group>"; };
-		8734C0FFF578C329A4D54416 /* Speedo-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "Speedo-Info.plist"; sourceTree = "<group>"; };
-		8C0708814CADCC89ACE1DC3D /* TransitFinder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransitFinder.swift; sourceTree = "<group>"; };
-		9246439D729BF1A3815B6E2D /* SpeedoWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedoWidgetsBundle.swift; sourceTree = "<group>"; };
-		93BCE3CC61CAEF8F837A0E4C /* Lancetta.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = Lancetta.storekit; sourceTree = "<group>"; };
-		9552297CEAE2CC7F74B397DA /* SpeedLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedLiveActivity.swift; sourceTree = "<group>"; };
-		9E8CC507CCB5042684121938 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		A0BEC86EBC54858F901ACEAC /* Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
-		A500ECA23F4772917972D397 /* TransitViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransitViews.swift; sourceTree = "<group>"; };
-		BA1853D1DD72EC43DCAB9F27 /* IslandGallery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandGallery.swift; sourceTree = "<group>"; };
-		BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
-		C48F9064F5F0141AB0EA728B /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
-		C5302D020516D981FF375402 /* Acceleration.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Acceleration.swift; sourceTree = "<group>"; };
-		C7C0B78D27FECE22994A9DA5 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedActivityAttributes.swift; sourceTree = "<group>"; };
-		D2A67AA1EC53D22B08EDDC6B /* Speedo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Speedo.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		D535A46454D0A79F8F9A2460 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		DFB2632C8EBC25467F4AEDCA /* TransitMatcher.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransitMatcher.swift; sourceTree = "<group>"; };
-		EA9489DF0F2922B2639E9A13 /* Atlas.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlas.json; sourceTree = "<group>"; };
-		FDCEBFEED6EBFA2E92EA112A /* FlightViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlightViews.swift; sourceTree = "<group>"; };
+		04A3D9A78684E323B89C4E46 /* Motis.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Motis.swift; sourceTree = "<group>"; };
+		04AFB32F54FB7519CC907572 /* Acceleration.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Acceleration.swift; sourceTree = "<group>"; };
+		227AB65A9571140A9F7C5582 /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		2A15D511D33E763F3CD5302A /* TravelBackground.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TravelBackground.swift; sourceTree = "<group>"; };
+		34A47D261FCB1CD5660358C3 /* SpeedoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SpeedoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3DB6BBE7E73A17E5B758FB7D /* SpeedoWidgets-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "SpeedoWidgets-Info.plist"; sourceTree = "<group>"; };
+		3FCB8794FBC9B505C7C8621A /* SpeedTracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedTracker.swift; sourceTree = "<group>"; };
+		42FADB1AF6BA1C873FF8905E /* Airports.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Airports.json; sourceTree = "<group>"; };
+		5354058465139205A33AF898 /* IslandViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandViews.swift; sourceTree = "<group>"; };
+		585CA53828A55E9A69355AFF /* Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		5DBFD0EE9EFCB6C23E34C8E8 /* Lancetta.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = Lancetta.storekit; sourceTree = "<group>"; };
+		63955AD1F722A780A4643ADE /* TransitMatcher.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransitMatcher.swift; sourceTree = "<group>"; };
+		6C2E87DAE7B3162396A0945A /* Airlines.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Airlines.json; sourceTree = "<group>"; };
+		6E5F05C4DAD6A7E07B6CB823 /* IslandGallery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandGallery.swift; sourceTree = "<group>"; };
+		7E14334A3BE76FEB2EEFF507 /* Colors.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
+		85DE55D16D73B78278630D9F /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8A900797B93F0584C18C72A2 /* PaywallView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		8C2C657F2FF903DF18E903C4 /* FlightFinder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlightFinder.swift; sourceTree = "<group>"; };
+		8EABD8AF55E8064CB20DB79A /* FlightViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlightViews.swift; sourceTree = "<group>"; };
+		A3E28D50BECA92D00A79CDAA /* Speedo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Speedo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B11846398F147A7FA2372FCE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B1909D9E18CC0DDF5279915C /* DemoDrive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DemoDrive.swift; sourceTree = "<group>"; };
+		BCFAEB652BE47FB30CBCE82D /* Atlas.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlas.json; sourceTree = "<group>"; };
+		C9031CAEFE9A3C13FD5D55FA /* SpeedLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedLiveActivity.swift; sourceTree = "<group>"; };
+		D1DA8EDE7A9A7FB543239C10 /* Landmarks.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Landmarks.swift; sourceTree = "<group>"; };
+		D23EA2F5E9A6A7CEA4BE88B8 /* SpeedoApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedoApp.swift; sourceTree = "<group>"; };
+		DB1BD24A1F164A2DFA98EA5A /* Travel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Travel.swift; sourceTree = "<group>"; };
+		DB8039744D1D95CFE5E13BF3 /* SpeedActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedActivityAttributes.swift; sourceTree = "<group>"; };
+		DD44465EF37A9829599FCB51 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		EBF558F9B8A9C7CE5C90A160 /* SpeedoWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeedoWidgetsBundle.swift; sourceTree = "<group>"; };
+		EDB8C58D4B9FDA3CBE8B4943 /* Speedo-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "Speedo-Info.plist"; sourceTree = "<group>"; };
+		F0FAC8779DC327B12244FA79 /* TransitFinder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransitFinder.swift; sourceTree = "<group>"; };
+		F7200993A3C8D31FC587BA58 /* TransitViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransitViews.swift; sourceTree = "<group>"; };
+		FA338B0D237BB0C49F806FD1 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		4307678BE598B0D7CF4F4E79 /* Frameworks */ = {
+		0375F15CD4E92DE322917B89 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5DA3E15A296ECFB68D91027F /* Foundation.framework in Frameworks */,
+				36D5757134FFD16E1BB1E602 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5A664BCCEB048D353FF14516 /* Frameworks */ = {
+		E34035C049502F972C217FA7 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9BE6624A8D70193815BD9B31 /* Foundation.framework in Frameworks */,
+				0D6BF184DE1B32ADA03EBD88 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		2DDEF8279FD8F7E362BF056F /* iOS */ = {
+		12B688EA670824AC4EFB11CD /* Shared */ = {
 			isa = PBXGroup;
 			children = (
-				9E8CC507CCB5042684121938 /* Foundation.framework */,
-			);
-			name = iOS;
-			sourceTree = "<group>";
-		};
-		31250F6EDDFDC950C2278595 = {
-			isa = PBXGroup;
-			children = (
-				768019EB746C79A790688553 /* Products */,
-				49FCEEBB55C3D8A0E347768E /* Frameworks */,
-				743D3CC0A79CA1B53C0BFFE6 /* Config */,
-				49F61F96CAD25C28094AB0DC /* Shared */,
-				D664887A7787DAE3D5B3DBC0 /* Speedo */,
-				3C3EC74FE2D6625261515662 /* SpeedoWidgets */,
-				93BCE3CC61CAEF8F837A0E4C /* Lancetta.storekit */,
-			);
-			sourceTree = "<group>";
-		};
-		3C3EC74FE2D6625261515662 /* SpeedoWidgets */ = {
-			isa = PBXGroup;
-			children = (
-				9552297CEAE2CC7F74B397DA /* SpeedLiveActivity.swift */,
-				9246439D729BF1A3815B6E2D /* SpeedoWidgetsBundle.swift */,
-			);
-			name = SpeedoWidgets;
-			path = SpeedoWidgets;
-			sourceTree = "<group>";
-		};
-		49F61F96CAD25C28094AB0DC /* Shared */ = {
-			isa = PBXGroup;
-			children = (
-				BBE12FF56473BFD0F2A9EFA2 /* Colors.swift */,
-				1EC92C89B402480A598ACCBB /* IslandViews.swift */,
-				D0A242FAF4DFFE523BB6702A /* SpeedActivityAttributes.swift */,
+				7E14334A3BE76FEB2EEFF507 /* Colors.swift */,
+				5354058465139205A33AF898 /* IslandViews.swift */,
+				DB8039744D1D95CFE5E13BF3 /* SpeedActivityAttributes.swift */,
 			);
 			name = Shared;
 			path = Shared;
 			sourceTree = "<group>";
 		};
-		49FCEEBB55C3D8A0E347768E /* Frameworks */ = {
+		21010D9F1B8A827157A95E77 = {
 			isa = PBXGroup;
 			children = (
-				2DDEF8279FD8F7E362BF056F /* iOS */,
+				FBCDCE1E560FAD80E2B5B6A0 /* Products */,
+				669F7B01B1F2267B51E7B52C /* Frameworks */,
+				C16EA5DC2293A8662D683073 /* Config */,
+				12B688EA670824AC4EFB11CD /* Shared */,
+				8F7C33F333EE2C299B834D90 /* Speedo */,
+				2AD1803D667048A958CD8A1C /* SpeedoWidgets */,
+				5DBFD0EE9EFCB6C23E34C8E8 /* Lancetta.storekit */,
+			);
+			sourceTree = "<group>";
+		};
+		2AD1803D667048A958CD8A1C /* SpeedoWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				C9031CAEFE9A3C13FD5D55FA /* SpeedLiveActivity.swift */,
+				EBF558F9B8A9C7CE5C90A160 /* SpeedoWidgetsBundle.swift */,
+			);
+			name = SpeedoWidgets;
+			path = SpeedoWidgets;
+			sourceTree = "<group>";
+		};
+		669F7B01B1F2267B51E7B52C /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				FC57660FCDABCFCF7670F902 /* iOS */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		743D3CC0A79CA1B53C0BFFE6 /* Config */ = {
+		8F7C33F333EE2C299B834D90 /* Speedo */ = {
 			isa = PBXGroup;
 			children = (
-				C48F9064F5F0141AB0EA728B /* Signing.xcconfig */,
-				8734C0FFF578C329A4D54416 /* Speedo-Info.plist */,
-				5C42B212EA90EC8222CDEED4 /* SpeedoWidgets-Info.plist */,
-			);
-			name = Config;
-			path = Config;
-			sourceTree = "<group>";
-		};
-		768019EB746C79A790688553 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				D2A67AA1EC53D22B08EDDC6B /* Speedo.app */,
-				21F7FC9053707139C813F267 /* SpeedoWidgets.appex */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		D664887A7787DAE3D5B3DBC0 /* Speedo */ = {
-			isa = PBXGroup;
-			children = (
-				C5302D020516D981FF375402 /* Acceleration.swift */,
-				144F6B522F4D65DB04CA0612 /* DemoDrive.swift */,
-				BA1853D1DD72EC43DCAB9F27 /* IslandGallery.swift */,
-				C7C0B78D27FECE22994A9DA5 /* ContentView.swift */,
-				45ED6764D77B4B54F571DF93 /* SpeedTracker.swift */,
-				80163496DF5C38F4CB0B41B4 /* SpeedoApp.swift */,
-				D535A46454D0A79F8F9A2460 /* Assets.xcassets */,
-				01C2BAEC5FCE98EC6F377236 /* PrivacyInfo.xcprivacy */,
-				A0BEC86EBC54858F901ACEAC /* Store.swift */,
-				330D7E271832E71611BCF9F0 /* PaywallView.swift */,
-				6FB9C7F566631D639F17AC4F /* Landmarks.swift */,
-				EA9489DF0F2922B2639E9A13 /* Atlas.json */,
-				6BF170075B8057CC54B28427 /* FlightFinder.swift */,
-				FDCEBFEED6EBFA2E92EA112A /* FlightViews.swift */,
-				5CD683DD9FFE42092E3AF59E /* Airlines.json */,
-				6968C034DEF533FAF8C2928B /* Airports.json */,
-				8C0708814CADCC89ACE1DC3D /* TransitFinder.swift */,
-				A500ECA23F4772917972D397 /* TransitViews.swift */,
-				7CA20DC957AFD0A253FBD46C /* Motis.swift */,
-				DFB2632C8EBC25467F4AEDCA /* TransitMatcher.swift */,
+				04AFB32F54FB7519CC907572 /* Acceleration.swift */,
+				DD44465EF37A9829599FCB51 /* ContentView.swift */,
+				B1909D9E18CC0DDF5279915C /* DemoDrive.swift */,
+				8C2C657F2FF903DF18E903C4 /* FlightFinder.swift */,
+				8EABD8AF55E8064CB20DB79A /* FlightViews.swift */,
+				6E5F05C4DAD6A7E07B6CB823 /* IslandGallery.swift */,
+				D1DA8EDE7A9A7FB543239C10 /* Landmarks.swift */,
+				04A3D9A78684E323B89C4E46 /* Motis.swift */,
+				8A900797B93F0584C18C72A2 /* PaywallView.swift */,
+				3FCB8794FBC9B505C7C8621A /* SpeedTracker.swift */,
+				D23EA2F5E9A6A7CEA4BE88B8 /* SpeedoApp.swift */,
+				585CA53828A55E9A69355AFF /* Store.swift */,
+				F0FAC8779DC327B12244FA79 /* TransitFinder.swift */,
+				63955AD1F722A780A4643ADE /* TransitMatcher.swift */,
+				F7200993A3C8D31FC587BA58 /* TransitViews.swift */,
+				DB1BD24A1F164A2DFA98EA5A /* Travel.swift */,
+				2A15D511D33E763F3CD5302A /* TravelBackground.swift */,
+				85DE55D16D73B78278630D9F /* Assets.xcassets */,
+				B11846398F147A7FA2372FCE /* PrivacyInfo.xcprivacy */,
+				BCFAEB652BE47FB30CBCE82D /* Atlas.json */,
+				6C2E87DAE7B3162396A0945A /* Airlines.json */,
+				42FADB1AF6BA1C873FF8905E /* Airports.json */,
 			);
 			name = Speedo;
 			path = Speedo;
 			sourceTree = "<group>";
 		};
+		C16EA5DC2293A8662D683073 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				227AB65A9571140A9F7C5582 /* Signing.xcconfig */,
+				EDB8C58D4B9FDA3CBE8B4943 /* Speedo-Info.plist */,
+				3DB6BBE7E73A17E5B758FB7D /* SpeedoWidgets-Info.plist */,
+			);
+			name = Config;
+			path = Config;
+			sourceTree = "<group>";
+		};
+		FBCDCE1E560FAD80E2B5B6A0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A3E28D50BECA92D00A79CDAA /* Speedo.app */,
+				34A47D261FCB1CD5660358C3 /* SpeedoWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FC57660FCDABCFCF7670F902 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				FA338B0D237BB0C49F806FD1 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		9655D1FA49F9472869DA8896 /* SpeedoWidgets */ = {
+		09966CB9E53CDD9083E93E61 /* SpeedoWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 3FD18FC012744E58342E85FC /* Build configuration list for PBXNativeTarget "SpeedoWidgets" */;
+			buildConfigurationList = 75333FBC04CCF8717E8A49A6 /* Build configuration list for PBXNativeTarget "SpeedoWidgets" */;
 			buildPhases = (
-				8C00174B7D2089FF196B93DB /* Sources */,
-				4307678BE598B0D7CF4F4E79 /* Frameworks */,
-				10CC3C7F01922905897A9AEC /* Resources */,
+				F1CBD85FFF765E768DC27332 /* Sources */,
+				E34035C049502F972C217FA7 /* Frameworks */,
+				A990179C9292D20D28E2EFC4 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -234,38 +240,38 @@
 			);
 			name = SpeedoWidgets;
 			productName = SpeedoWidgets;
-			productReference = 21F7FC9053707139C813F267 /* SpeedoWidgets.appex */;
+			productReference = 34A47D261FCB1CD5660358C3 /* SpeedoWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		C46AACAB7E8DCA4E97E5D182 /* Speedo */ = {
+		34D83D878D53A8967C5EA8AE /* Speedo */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 3A281366C0F30D59FCDEF96D /* Build configuration list for PBXNativeTarget "Speedo" */;
+			buildConfigurationList = 65FA47F8FB47C3033AC1251E /* Build configuration list for PBXNativeTarget "Speedo" */;
 			buildPhases = (
-				A571F7B5DCD00853E47A6FDF /* Sources */,
-				5A664BCCEB048D353FF14516 /* Frameworks */,
-				8F47C5C1E2D1F7053E051526 /* Resources */,
-				1AA554FFF72E170A7A467E86 /* Embed Foundation Extensions */,
+				C3436EA5D671932575595997 /* Sources */,
+				0375F15CD4E92DE322917B89 /* Frameworks */,
+				4FDAE5527A1A26288B2D719D /* Resources */,
+				317E7E1FD68C1954B4BBCE45 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				161F2C6F9C74B4AB78D6ACF7 /* PBXTargetDependency */,
+				AAF49773C64C9F799BAEC4FB /* PBXTargetDependency */,
 			);
 			name = Speedo;
 			productName = Speedo;
-			productReference = D2A67AA1EC53D22B08EDDC6B /* Speedo.app */;
+			productReference = A3E28D50BECA92D00A79CDAA /* Speedo.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		BA02C4E10870BC7FEBA122D7 /* Project object */ = {
+		AF68294C4DC4A58FB9352179 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 			};
-			buildConfigurationList = D8135BB539B1671068DC459F /* Build configuration list for PBXProject "Speedo" */;
+			buildConfigurationList = 369D22673C150DF96756158E /* Build configuration list for PBXProject "Speedo" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -273,98 +279,155 @@
 				en,
 				Base,
 			);
-			mainGroup = 31250F6EDDFDC950C2278595;
+			mainGroup = 21010D9F1B8A827157A95E77;
 			minimizedProjectReferenceProxies = 0;
 			preferredProjectObjectVersion = 100;
-			productRefGroup = 768019EB746C79A790688553 /* Products */;
+			productRefGroup = FBCDCE1E560FAD80E2B5B6A0 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				C46AACAB7E8DCA4E97E5D182 /* Speedo */,
-				9655D1FA49F9472869DA8896 /* SpeedoWidgets */,
+				34D83D878D53A8967C5EA8AE /* Speedo */,
+				09966CB9E53CDD9083E93E61 /* SpeedoWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		10CC3C7F01922905897A9AEC /* Resources */ = {
+		4FDAE5527A1A26288B2D719D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1E7C98911D128BEA0B25EBFC /* Assets.xcassets in Resources */,
+				B7EB90015D1A184142243DD8 /* PrivacyInfo.xcprivacy in Resources */,
+				C73C40EA25F4CB5CC1852613 /* Atlas.json in Resources */,
+				C9B41A055CF98AF05A1924C8 /* Airlines.json in Resources */,
+				95E7CC2A81C82C2835FDE551 /* Airports.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		8F47C5C1E2D1F7053E051526 /* Resources */ = {
+		A990179C9292D20D28E2EFC4 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				6208F460AA79AD14651CD472 /* Assets.xcassets in Resources */,
-				4B8D70D02052FB6111783A0E /* PrivacyInfo.xcprivacy in Resources */,
-				83408EBC4ABD8DC074C13F1A /* Atlas.json in Resources */,
-				64778F0BCCDD86B09D8591A0 /* Airlines.json in Resources */,
-				48263D98C60AEA34BDE60ECF /* Airports.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		8C00174B7D2089FF196B93DB /* Sources */ = {
+		C3436EA5D671932575595997 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5A7630A367BD203E81EB783A /* Colors.swift in Sources */,
-				72D5E7B891E7F590BBE10DF7 /* IslandViews.swift in Sources */,
-				C4F82586F4AF77D1FB0DCF91 /* SpeedActivityAttributes.swift in Sources */,
-				BD59CA3AB788546BD87A4AC8 /* SpeedLiveActivity.swift in Sources */,
-				0788F4E6D6279105633766DE /* SpeedoWidgetsBundle.swift in Sources */,
+				758E607FC6ED18BD3E8751A1 /* Colors.swift in Sources */,
+				858CAB7F410948AE62FB4ED5 /* IslandViews.swift in Sources */,
+				CD24A3F22F8836A2119208C3 /* SpeedActivityAttributes.swift in Sources */,
+				BD48421CCE22E0BC08C344E4 /* Acceleration.swift in Sources */,
+				086041CA113AA3698658593D /* ContentView.swift in Sources */,
+				0D7E591222452C6C7AD165D4 /* DemoDrive.swift in Sources */,
+				B2D4E4B974E0B0D985178E37 /* FlightFinder.swift in Sources */,
+				889F53B2C2D44F6CA1808EC9 /* FlightViews.swift in Sources */,
+				FDC06F31240E1878234BE869 /* IslandGallery.swift in Sources */,
+				0D3E370107FCA1E8918CD576 /* Landmarks.swift in Sources */,
+				9148EEF190C589A9DB46FF6C /* Motis.swift in Sources */,
+				8C330DCEB85BDBB51F7E95D1 /* PaywallView.swift in Sources */,
+				FFB779FAB843953269528A8B /* SpeedTracker.swift in Sources */,
+				B5AEA05477706C96C8100612 /* SpeedoApp.swift in Sources */,
+				84D8036B8FE598F673566767 /* Store.swift in Sources */,
+				10B87880D3123EAEECB744DA /* TransitFinder.swift in Sources */,
+				FD3B619A58FE9953CC54F0B6 /* TransitMatcher.swift in Sources */,
+				0BF957C4D56B4A882B5FC04B /* TransitViews.swift in Sources */,
+				BAC6AFC2D149F9E46A47E034 /* Travel.swift in Sources */,
+				1A2DCEA5BD076F2A5BC756E7 /* TravelBackground.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A571F7B5DCD00853E47A6FDF /* Sources */ = {
+		F1CBD85FFF765E768DC27332 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				66891C8CD016B4ADE14D4812 /* Colors.swift in Sources */,
-				CD1BED7D4F311A260FABCCE3 /* IslandViews.swift in Sources */,
-				A529C3B960455C7595292128 /* SpeedActivityAttributes.swift in Sources */,
-				21FD1FE38A31513039107408 /* Acceleration.swift in Sources */,
-				7DA09557278982FC43850FFF /* DemoDrive.swift in Sources */,
-				43453948E1673019569D906A /* IslandGallery.swift in Sources */,
-				22B475AD7F1D7EF5EF9B4A20 /* ContentView.swift in Sources */,
-				0F92E6F5B547A787201C0AC3 /* SpeedTracker.swift in Sources */,
-				2103F56C9546DCC110A624E3 /* SpeedoApp.swift in Sources */,
-				905CFA0FAF8932499F46969F /* Store.swift in Sources */,
-				EE6015E31E730EF251D7F0B6 /* PaywallView.swift in Sources */,
-				5B2A26C0A1A3C0A9B164D4D9 /* Landmarks.swift in Sources */,
-				D27818878754765EDAFDACF1 /* FlightFinder.swift in Sources */,
-				B1613FB710A96A6062737C8D /* FlightViews.swift in Sources */,
-				EFAD4E104D5EC58E82B28E5A /* TransitFinder.swift in Sources */,
-				A91C66C3CDBC496B2A09C949 /* TransitViews.swift in Sources */,
-				AA9166F99A4234A0B78E280B /* Motis.swift in Sources */,
-				2E80590DD8CA39F6862AA3FF /* TransitMatcher.swift in Sources */,
+				4913208304D5CEDC5302356E /* Colors.swift in Sources */,
+				643CFA8A29B67D58F6EA7FE8 /* IslandViews.swift in Sources */,
+				EDDC7E0FE3BD6CC9E1A31912 /* SpeedActivityAttributes.swift in Sources */,
+				0ADB4E59181E0C5F67457512 /* SpeedLiveActivity.swift in Sources */,
+				8945043F70872866DF1E57BD /* SpeedoWidgetsBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		161F2C6F9C74B4AB78D6ACF7 /* PBXTargetDependency */ = {
+		AAF49773C64C9F799BAEC4FB /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = SpeedoWidgets;
-			target = 9655D1FA49F9472869DA8896 /* SpeedoWidgets */;
-			targetProxy = D47BF512205FCD418A7D944C /* PBXContainerItemProxy */;
+			target = 09966CB9E53CDD9083E93E61 /* SpeedoWidgets */;
+			targetProxy = 26E8011C8B1606B145D715BE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		2449746C0C8E228D7AB5A7D0 /* Debug */ = {
+		2933AAA7F7C597C61EB7520F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 12;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Speedo-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Lancetta;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LANCETTA_STORE_ENABLED = NO;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		47057AD52C7D079B957F06A2 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/SpeedoWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Lancetta Widgets";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		49FB622FA95CEA42711EC85B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 12;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SpeedoWidgets-Info.plist";
@@ -382,124 +445,9 @@
 			};
 			name = Debug;
 		};
-		523EA123AA31E6BA905A78D7 /* Debug */ = {
+		5658DE2627E56EE82CDCC01B /* Debug */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Config/Speedo-Info.plist";
-				LANCETTA_STORE_ENABLED = NO;
-				INFOPLIST_KEY_CFBundleDisplayName = Lancetta;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
-		8168324CDE807AD6ECDF5C7E /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = C48F9064F5F0141AB0EA728B /* Signing.xcconfig */;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu11;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				MTL_FAST_MATH = YES;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
-		A2ACB4574B454305BD18C333 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Config/Speedo-Info.plist";
-				LANCETTA_STORE_ENABLED = NO;
-				INFOPLIST_KEY_CFBundleDisplayName = Lancetta;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		D2EF67DAB4739804F8EEC5E3 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = C48F9064F5F0141AB0EA728B /* Signing.xcconfig */;
+			baseConfigurationReference = 227AB65A9571140A9F7C5582 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -560,62 +508,122 @@
 			};
 			name = Debug;
 		};
-		E321346B017ABA4A476B2A05 /* Release */ = {
+		787C5E7D4EC9218FE4069A47 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Config/SpeedoWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Lancetta Widgets";
+				INFOPLIST_FILE = "Config/Speedo-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Lancetta;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				LANCETTA_STORE_ENABLED = NO;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).lancetta";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				VALIDATE_PRODUCT = YES;
+			};
+			name = Debug;
+		};
+		9839EF63B249C369C3CCBA4C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 227AB65A9571140A9F7C5582 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		3A281366C0F30D59FCDEF96D /* Build configuration list for PBXNativeTarget "Speedo" */ = {
+		369D22673C150DF96756158E /* Build configuration list for PBXProject "Speedo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				A2ACB4574B454305BD18C333 /* Release */,
-				523EA123AA31E6BA905A78D7 /* Debug */,
+				5658DE2627E56EE82CDCC01B /* Debug */,
+				9839EF63B249C369C3CCBA4C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		3FD18FC012744E58342E85FC /* Build configuration list for PBXNativeTarget "SpeedoWidgets" */ = {
+		65FA47F8FB47C3033AC1251E /* Build configuration list for PBXNativeTarget "Speedo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				E321346B017ABA4A476B2A05 /* Release */,
-				2449746C0C8E228D7AB5A7D0 /* Debug */,
+				2933AAA7F7C597C61EB7520F /* Release */,
+				787C5E7D4EC9218FE4069A47 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		D8135BB539B1671068DC459F /* Build configuration list for PBXProject "Speedo" */ = {
+		75333FBC04CCF8717E8A49A6 /* Build configuration list for PBXNativeTarget "SpeedoWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				D2EF67DAB4739804F8EEC5E3 /* Debug */,
-				8168324CDE807AD6ECDF5C7E /* Release */,
+				47057AD52C7D079B957F06A2 /* Release */,
+				49FB622FA95CEA42711EC85B /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = BA02C4E10870BC7FEBA122D7 /* Project object */;
+	rootObject = AF68294C4DC4A58FB9352179 /* Project object */;
 }

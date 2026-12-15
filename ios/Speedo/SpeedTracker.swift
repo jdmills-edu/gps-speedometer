@@ -1,4 +1,5 @@
 import ActivityKit
+import Combine
 import CoreLocation
 import SwiftUI
 import UIKit
@@ -80,6 +81,49 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     let flights = FlightFinder()
     /// Which train, tram, bus or ferry you're on, from open timetables via MOTIS (Pro).
     let transit = TransitFinder()
+    /// Walking (and cycling, driving) from the motion chip, and steps on foot.
+    let walk = WalkTracker()
+    /// Trip distance when the current walk started.
+    private(set) var walkStartDistance: Double?
+    private var cancellables = Set<AnyCancellable>()
+
+    /// How you're travelling: a flight or vehicle once identified, else what the motion
+    /// chip says, else driving when faster than 20 km/h.
+    var travel: Travel {
+        #if DEBUG
+        // Screenshots of each theme: launch with -travelPreview flight (or walking, train…).
+        if let f = UserDefaults.standard.string(forKey: "travelPreview"), let forced = Travel(rawValue: f) {
+            return forced
+        }
+        #endif
+        guard isRunning else { return .idle }
+        if proEnabled, flights.state != .off { return .flight }
+        if proEnabled, let trip = transit.trip ?? transit.guess { return Travel(transitMode: trip.mode) }
+        switch walk.activity {
+        case .foot where (speed ?? 0) < 5.5: return .walking
+        case .cycling: return .cycling
+        case .automotive: return .driving
+        default: return (speed ?? 0) >= 5.5 ? .driving : .idle // standing about: no theme
+        }
+    }
+
+    /// What the Dynamic Island shows, for the app's own gauge (the same views draw both).
+    var islandModel: IslandModel { IslandModel(s: currentState(), stale: !isRunning) }
+
+    /// Distance on this walk.
+    var walkDistanceText: String {
+        guard let d0 = walkStartDistance else { return "--" }
+        return unit.formatDistance(max(0, distance - d0)) + " " + unit.distanceLabel
+    }
+
+    /// Pace on foot: "12:30 /km" (or /mi); "--" when standing.
+    var paceText: String {
+        guard let v = speed, v >= 0.4 else { return "--" }
+        let per = unit == .mph ? 1_609.344 : 1_000
+        let secs = Int((per / v).rounded())
+        guard secs < 60 * 60 else { return "--" }
+        return String(format: "%d:%02d /%@", secs / 60, secs % 60, unit == .mph ? "mi" : "km")
+    }
 
     private let manager = CLLocationManager()
     private var last: CLLocation?
@@ -110,6 +154,10 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
         // Clean up a Live Activity left behind if the app was killed mid-trip.
         endAllActivities()
+        // Walking changes the theme and panels: redraw when it does.
+        walk.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
         // "Your stop is next": a notification (shown in the app too), and spoken if the
         // landmark voice is on.
         UNUserNotificationCenter.current().delegate = self
@@ -196,6 +244,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         landmarks.clear()
         flights.reset()
         transit.reset()
+        walk.stop()
+        walkStartDistance = nil
         endAllActivities()
     }
 
@@ -216,6 +266,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         manager.showsBackgroundLocationIndicator = true
         manager.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
+        walk.start()
         isRunning = true
         status = .searching
         message = nil
@@ -307,6 +358,12 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
         if let v = s, v < 0.3 { s = 0 } // squelch jitter when parked
         speed = s
+        walk.feed(speed: s ?? 0, at: c.timestamp)
+        if walk.activity == .foot {
+            if walkStartDistance == nil { walkStartDistance = distance }
+        } else {
+            walkStartDistance = nil
+        }
         if let v = s, c.horizontalAccuracy < 50, v > maxSpeed { maxSpeed = v }
         source = src
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
@@ -325,7 +382,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     // MARK: Live Activity
 
-    private func currentState() -> SpeedActivityAttributes.ContentState {
+    func currentState() -> SpeedActivityAttributes.ContentState {
         var state = SpeedActivityAttributes.ContentState(
             speedText: speedText,
             maxText: maxText,
@@ -333,8 +390,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             unit: unit.rawValue,
             distanceUnit: unit.distanceLabel,
             goodFix: status == .good || status == .fair,
-            speedLevel: unit.gaugeLevel(speed),
-            maxLevel: unit.gaugeLevel(maxSpeed),
+            speedLevel: unit.gaugeLevel(speed, scale: travel.gaugeScale),
+            maxLevel: unit.gaugeLevel(maxSpeed, scale: travel.gaugeScale),
             gLevel: GLevel.of(gMeter.current),
             hasG: gMeter.current != nil,
             tripStart: tripStart)
