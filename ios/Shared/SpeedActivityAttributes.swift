@@ -2,8 +2,9 @@ import ActivityKit
 import Foundation
 
 /// Data shared between the app and the Live Activity (Dynamic Island + Lock Screen).
-/// Values are pre-formatted strings, so the widget only displays them and the app
-/// pushes an update only when something visible actually changes.
+/// Values are pre-formatted strings or small whole-number levels, so the widget only
+/// displays them and the app pushes an update only when something visible changes
+/// (GPS noise in the last decimal place would otherwise mean a push every second).
 struct SpeedActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var speedText: String     // "54", "--"
@@ -12,7 +13,28 @@ struct SpeedActivityAttributes: ActivityAttributes {
         var unit: String          // "mph"
         var distanceUnit: String  // "mi"
         var goodFix: Bool
+
+        /// Speed on the gauge: 0 = stopped, 1...SpeedUnit.gaugeLevels across the full scale.
+        var speedLevel: Int = 0
+        var maxLevel: Int = 0
+        /// Acceleration in steps of 0.05 g (+ speeding up, − braking), ±0.05 g reads as 0.
+        var gLevel: Int = 0
+        var hasG: Bool = false
+        /// When the trip clock started (Start or Reset trip); the widget counts from it.
+        var tripStart: Date = .now
+
+        /// 0–60 timer, shown only when the app's acceleration panel is on 0–60.
+        var launchPhase: LaunchPhase = .off
+        var launchStart: Date?        // estimated launch while running, for a live count
+        var launchText: String = ""   // "7.8 s" when done, the reason when aborted
+        var launchBest: String = ""   // "7.5 s"
+        var launchLabel: String = ""  // "0–60" or "0–100"
+        var newBest: Bool = false
     }
+}
+
+enum LaunchPhase: String, Codable, Hashable {
+    case off, waiting, ready, running, done, aborted
 }
 
 enum SpeedUnit: String, CaseIterable {
@@ -46,5 +68,37 @@ enum SpeedUnit: String, CaseIterable {
 
     func formatDistance(_ meters: Double) -> String {
         String(format: "%.2f", meters / metersPerDistanceUnit)
+    }
+
+    // MARK: Live Activity gauge
+
+    static let gaugeLevels = 20
+
+    /// The gauge's full scale in m/s: 100 mph, 160 km/h or 45 m/s (all about 45 m/s).
+    var gaugeFullScale: Double {
+        switch self {
+        case .mph: return 100 / 2.236936
+        case .kmh: return 160 / 3.6
+        case .ms: return 45
+        }
+    }
+
+    /// 0 when stopped (or unknown), else 1...gaugeLevels.
+    func gaugeLevel(_ metersPerSecond: Double?) -> Int {
+        guard let v = metersPerSecond, v >= 0.5 else { return 0 }
+        let l = Int((v / gaugeFullScale * Double(Self.gaugeLevels)).rounded())
+        return min(Self.gaugeLevels, max(1, l))
+    }
+}
+
+enum GLevel {
+    static let step = 0.05
+    static let limit = 20 // ±1 g
+
+    /// Quantises a g reading; inside ±0.05 g it reads as level 0 so a parked car's GPS
+    /// jitter doesn't flicker between "speeding up" and "braking".
+    static func of(_ g: Double?) -> Int {
+        guard let g, abs(g) >= step else { return 0 }
+        return max(-limit, min(limit, Int((g / step).rounded())))
     }
 }

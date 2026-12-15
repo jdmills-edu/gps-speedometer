@@ -51,8 +51,13 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published private(set) var gMeter = GMeter()
     @Published private(set) var launchTimer = LaunchTimer()
     @Published var accelMode: AccelMode {
-        didSet { UserDefaults.standard.set(accelMode.rawValue, forKey: "accelMode") }
+        didSet {
+            UserDefaults.standard.set(accelMode.rawValue, forKey: "accelMode")
+            updateLiveActivity(force: true)
+        }
     }
+    /// When the trip clock in the Live Activity started: Start, or Reset trip.
+    private(set) var tripStart = Date()
 
     private let manager = CLLocationManager()
     private var last: CLLocation?
@@ -145,6 +150,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         movingTime = 0
         gMeter.resetPeaks()
         launchTimer.clearResults()
+        tripStart = Date()
         updateLiveActivity(force: true)
     }
 
@@ -157,6 +163,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         isRunning = true
         status = .searching
         message = nil
+        tripStart = Date()
         UIApplication.shared.isIdleTimerDisabled = true
         startLiveActivity()
     }
@@ -237,12 +244,40 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     // MARK: Live Activity
 
     private func currentState() -> SpeedActivityAttributes.ContentState {
-        .init(speedText: speedText,
-              maxText: maxText,
-              distanceText: unit.formatDistance(distance),
-              unit: unit.rawValue,
-              distanceUnit: unit.distanceLabel,
-              goodFix: status == .good || status == .fair)
+        var state = SpeedActivityAttributes.ContentState(
+            speedText: speedText,
+            maxText: maxText,
+            distanceText: unit.formatDistance(distance),
+            unit: unit.rawValue,
+            distanceUnit: unit.distanceLabel,
+            goodFix: status == .good || status == .fair,
+            speedLevel: unit.gaugeLevel(speed),
+            maxLevel: unit.gaugeLevel(maxSpeed),
+            gLevel: GLevel.of(gMeter.current),
+            hasG: gMeter.current != nil,
+            tripStart: tripStart)
+        // The island shows the 0–60 timer only when the app's panel is on 0–60.
+        guard accelMode == .launch else { return state }
+        let lt = launchTimer
+        state.launchLabel = lt.target.short
+        state.launchBest = lt.result.best.map { AccelFormat.time($0) } ?? ""
+        switch lt.state {
+        case .waiting:
+            state.launchPhase = .waiting
+        case .armed:
+            state.launchPhase = .ready
+        case .running:
+            state.launchPhase = .running
+            state.launchStart = Date(timeIntervalSinceReferenceDate: lt.launch)
+        case .done:
+            state.launchPhase = .done
+            state.launchText = AccelFormat.time(lt.result.last)
+            state.newBest = lt.newBest
+        case .aborted:
+            state.launchPhase = .aborted
+            state.launchText = lt.note
+        }
+        return state
     }
 
     private func startLiveActivity() {
@@ -263,18 +298,32 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     /// Pushes at most about once a second, and only when a displayed value changed,
     /// plus a refresh every 10 s while fixes keep arriving so the 30 s stale date
-    /// doesn't lapse when nothing changes (e.g. stopped at a light).
+    /// doesn't lapse when nothing changes (e.g. stopped at a light). A 0–60 phase change
+    /// goes out at once, and a finished run expands the island with the time.
     private func updateLiveActivity(force: Bool = false) {
         guard let activity else { return }
         let state = currentState()
         let sinceLast = Date().timeIntervalSince(lastPushTime)
+        let phaseChanged = state.launchPhase != lastPushed?.launchPhase
         guard state != lastPushed || sinceLast >= 10 else { return }
-        guard force || sinceLast >= 1 else { return }
+        guard force || phaseChanged || sinceLast >= 1 else { return }
+        let finished = phaseChanged && state.launchPhase == .done && lastPushed?.launchPhase == .running
         lastPushed = state
         lastPushTime = Date()
         // Marked stale if updates stop (e.g. the app was killed), so an old speed isn't trusted.
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(30))
-        Task { await activity.update(content) }
+        #if DEBUG
+        if phaseChanged { NSLog("Live Activity: 0–60 %@%@", state.launchPhase.rawValue, finished ? " + alert" : "") }
+        #endif
+        if finished {
+            let alert = AlertConfiguration(
+                title: "\(state.launchLabel) in \(state.launchText)",
+                body: state.newBest ? "New best!" : "Best \(state.launchBest)",
+                sound: .default)
+            Task { await activity.update(content, alertConfiguration: alert) }
+        } else {
+            Task { await activity.update(content) }
+        }
     }
 
     private func endAllActivities() {

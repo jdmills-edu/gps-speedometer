@@ -6,10 +6,17 @@ struct SpeedoApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if IslandGallery.requested {
+                IslandGalleryView()
+            } else {
+                ContentView()
+                    .environmentObject(tracker)
+                    .onAppear { DemoDrive.startIfRequested(tracker) }
+            }
+            #else
             ContentView()
                 .environmentObject(tracker)
-            #if DEBUG
-                .onAppear { DemoDrive.startIfRequested(tracker) }
             #endif
         }
     }
