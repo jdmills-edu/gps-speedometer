@@ -182,6 +182,17 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Your stop
+
+In the trip's stop list (tap the transit card), tap the stop where you're getting off. A
+flag marks it on the progress bar, in the card ("⚑ Südstern · 19:59 · 3 stops"), and on
+the Dynamic Island's bar. When it's the next stop, or under 3 minutes or 1.5 km away, you
+get a notification (shown in the app too), a haptic, and, if landmark speech is on, a
+spoken reminder: "Your stop, U Südstern, is coming up. About 3 min. Platform 1." Tap the
+stop again to clear it; it clears itself once you've passed it. Works for every mode
+TransitFinder identifies (train, tram, bus, ferry…), not flights. The first pick asks for
+permission to send notifications. Simulated with `DEST="Stop name" run.sh TRIP 20`.
+
 ### Changing vehicles
 
 While a trip is followed, three things end it so the next vehicle can be found:

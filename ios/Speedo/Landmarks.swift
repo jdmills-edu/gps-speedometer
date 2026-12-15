@@ -341,6 +341,11 @@ final class LandmarkTracker: ObservableObject {
         arrowMode = ArrowMode(rawValue: d.string(forKey: "arrowMode") ?? "") ?? .compass
     }
 
+    /// Say something now (the stop reminder), with the same voice and ducking.
+    func announce(_ text: String) {
+        announcer.sayNow(text)
+    }
+
     func clear() {
         items = []
         status = .idle
@@ -565,6 +570,12 @@ private final class Announcer: NSObject, AVSpeechSynthesizerDelegate {
 
     func stop() {
         synth.stopSpeaking(at: .immediate)
+    }
+
+    func sayNow(_ text: String) {
+        synth.stopSpeaking(at: .immediate)
+        lastSpoke = Date()
+        say(text)
     }
 
     /// `backwards`: you face against the direction of travel, so left and right swap.

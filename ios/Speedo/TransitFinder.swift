@@ -121,6 +121,25 @@ final class TransitFinder: ObservableObject {
     @Published private(set) var guess: TransitTrip?
     /// How far along the trip you are, 0…1.
     @Published private(set) var progress: Double?
+    /// The stop you're getting off at (index into trip.stopovers), picked in the stop list.
+    @Published private(set) var destination: Int?
+    /// Where that stop is along the trip, 0…1, for the marker on the progress bar.
+    @Published private(set) var destinationProgress: Double?
+    /// Called once as you approach your stop, with the text to show and say.
+    var onApproach: ((String) -> Void)?
+    /// Called when a stop is picked (to ask for permission to send notifications).
+    var onDestinationPicked: (() -> Void)?
+
+    var destinationStop: Stopover? {
+        guard let trip, let i = destination, trip.stopovers.indices.contains(i) else { return nil }
+        return trip.stopovers[i]
+    }
+
+    /// Stops from the next one to yours, counting yours.
+    var stopsToGo: Int? {
+        guard let d = destination, let n = nextIndex, d >= n else { return nil }
+        return d - n + 1
+    }
 
     var next: Stopover? {
         guard let trip, let i = nextIndex, trip.stopovers.indices.contains(i) else { return nil }
@@ -146,6 +165,8 @@ final class TransitFinder: ObservableObject {
     private var lastRecheck: (segments: [Motis.Segment], fix: TransitMatcher.Fix)?
     /// Other ids for the trip being followed (an unnamed live duplicate it was resolved from).
     private var aliases = Set<String>()
+    private var destinationId: String?
+    private var approachAlerted = false
 
     func reset() {
         state = .off
@@ -164,6 +185,27 @@ final class TransitFinder: ObservableObject {
         recheckAt = nil
         lastRecheck = nil
         aliases = []
+        destination = nil
+        destinationId = nil
+        destinationProgress = nil
+        approachAlerted = false
+    }
+
+    /// Tap a stop in the list: that's where you get off (tap again to clear). Only stops
+    /// still ahead.
+    func setDestination(_ i: Int?) {
+        guard let trip else { return }
+        if let i, destination != i, trip.stopovers.indices.contains(i), i >= (nextIndex ?? 0) {
+            destination = i
+            destinationId = trip.stopovers[i].stop.id
+            approachAlerted = false
+            onDestinationPicked?()
+        } else {
+            destination = nil
+            destinationId = nil
+            destinationProgress = nil
+        }
+        lastTrack = .distantPast // update the bar now
     }
 
     /// "Yes, that's it": the rider confirms the guess, so follow it now.
@@ -396,6 +438,17 @@ final class TransitFinder: ObservableObject {
 
         nextIndex = alongs.indices.first { alongs[$0] > me.along + 40 }
         progress = line.length > 0 ? min(1, me.along / line.length) : nil
+        // Past your stop (you stayed on): clear it.
+        if let d = destination, alongs.indices.contains(d), nextIndex.map({ $0 > d }) ?? true,
+           me.along > alongs[d] + 100 {
+            destination = nil
+            destinationId = nil
+            destinationProgress = nil
+        }
+        if let d = destination, alongs.indices.contains(d), line.length > 0 {
+            destinationProgress = min(1, alongs[d] / line.length)
+            checkApproach(trip, now: fix.time, metresToGo: alongs[d] - me.along)
+        }
 
         // At the end of the line.
         if nextIndex == nil && stopped > 120 {
@@ -403,6 +456,20 @@ final class TransitFinder: ObservableObject {
             return
         }
         if Date().timeIntervalSince(lastRefresh) > 120 { refresh() }
+    }
+
+    /// Remind once, when your stop is the next one or under 3 minutes (or 1.5 km) away.
+    private func checkApproach(_ trip: TransitTrip, now: Date, metresToGo: Double) {
+        guard !approachAlerted, let d = destination, let n = nextIndex, n <= d,
+              trip.stopovers.indices.contains(d) else { return }
+        let stop = trip.stopovers[d]
+        let eta = stop.arrival.map { $0.timeIntervalSince(now) }
+        guard n == d || (eta.map { $0 <= 180 } ?? false) || metresToGo <= 1_500 else { return }
+        approachAlerted = true
+        var text = n == d ? "Your stop is next: \(stop.stop.name)." : "Your stop, \(stop.stop.name), is coming up."
+        if let eta, eta > 30 { text += " About \(max(1, Int((eta / 60).rounded()))) min." }
+        if let p = stop.platform { text += " Platform \(p)." }
+        onApproach?(text)
     }
 
     /// When the trip should pass `along` metres down its route: between the departure from
@@ -474,7 +541,14 @@ final class TransitFinder: ObservableObject {
             let fresh = try? await Motis.trip(id: id)
             await MainActor.run {
                 self.busy = false
-                if let fresh, self.trip?.id == id { self.trip = fresh }
+                if let fresh, self.trip?.id == id {
+                    self.trip = fresh
+                    // Keep your stop if the refreshed list shifted.
+                    if let d = self.destination, let sid = self.destinationId,
+                       !(fresh.stopovers.indices.contains(d) && fresh.stopovers[d].stop.id == sid) {
+                        self.destination = fresh.stopovers.firstIndex { $0.stop.id == sid }
+                    }
+                }
             }
         }
     }

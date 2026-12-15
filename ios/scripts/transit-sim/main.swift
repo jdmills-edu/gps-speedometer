@@ -54,20 +54,33 @@ func path(_ trip: TransitTrip, t0: Date, seconds: Double, step: Double, lag: Dou
     return out
 }
 
+let t0Global = ProcessInfo.processInfo.environment["T0"].flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
+
 @MainActor func ride(_ id: String, lag: Double, minutes: Double) async -> String {
     guard let trip = try? await Motis.trip(id: id) else { return "\(id): trip fetch failed" }
     let label = lag > 60 ? "car \(Int(lag))s behind \(trip.title)" : "riding \(trip.title) (\(trip.mode)) → \(trip.direction)"
     print("== \(label): \(trip.stopovers.count) stops, \(trip.shape.count) shape points")
     let finder = TransitFinder()
-    let t0 = ProcessInfo.processInfo.environment["T0"].flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
+    // DEST="Stop name": pick that stop once the trip is found, and print the reminder.
+    let dest = ProcessInfo.processInfo.environment["DEST"]
+    var simNow = Date()
+    finder.onApproach = { text in print(String(format: "  REMINDER t+%.0fs: ", simNow.timeIntervalSince(t0Global)) + text) }
+    let t0 = t0Global
     var last = ""
     var result = "nothing"
     for f in path(trip, t0: t0, seconds: minutes * 60, step: 5, lag: lag) {
+        simNow = f.t
         finder.update(location: CLLocation(coordinate: f.c, timestamp: f.t), speed: f.speed, course: f.course)
         try? await Task.sleep(nanoseconds: 400_000_000)
+        if let dest, finder.destination == nil, let tr = finder.trip, finder.nextIndex != nil,
+           let i = tr.stopovers.firstIndex(where: { $0.stop.name.contains(dest) }) {
+            finder.setDestination(i)
+            print("  picked \(tr.stopovers[i].stop.name) (index \(i), next \(finder.nextIndex!)) due \(tr.stopovers[i].timeText ?? "?")")
+        }
         var s = "\(finder.state)"
         if let g = finder.guess { s += " guess=\(g.title)→\(g.direction)" }
         if let tr = finder.trip {
+            s += " dest=\(finder.destinationProgress.map { String(format: "%.2f", $0) } ?? "-") togo=\(finder.stopsToGo.map(String.init) ?? "-")"
             s += " trip=\(tr.title)→\(tr.direction) next=\(finder.next?.stop.name ?? "-") \(finder.next?.timeText ?? "")"
             s += " progress=\(finder.progress.map { String(format: "%.2f", $0) } ?? "-")"
         }

@@ -402,6 +402,12 @@ struct FlightLine: View {
                             Capsule().fill(.white.opacity(0.18))
                             Capsule().fill(IslandColor.gold)
                                 .frame(width: geo.size.width * CGFloat(model.s.flightProgress) / 100)
+                            if model.s.destinationProgress >= 0 {
+                                // Your stop.
+                                Capsule().fill(.white)
+                                    .frame(width: 3, height: 7)
+                                    .offset(x: geo.size.width * CGFloat(model.s.destinationProgress) / 100 - 1.5)
+                            }
                         }
                     }
                     .frame(height: 3)

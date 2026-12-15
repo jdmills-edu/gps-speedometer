@@ -43,6 +43,8 @@ struct SpeedActivityAttributes: ActivityAttributes {
         /// SF Symbol for flightLabel: nil for a plane, or a train, tram or bus symbol
         /// when the trip is on public transport ("RE 1 → Magdeburg Hbf").
         var tripIcon: String?
+        /// Where your stop is on the progress bar, 0...100; -1 when none is picked.
+        var destinationProgress: Int = -1
     }
 }
 

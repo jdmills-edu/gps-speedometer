@@ -2,6 +2,7 @@ import ActivityKit
 import CoreLocation
 import SwiftUI
 import UIKit
+import UserNotifications
 
 enum FixStatus {
     case notStarted, searching, good, fair, weak, stopped, error
@@ -109,6 +110,23 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
         // Clean up a Live Activity left behind if the app was killed mid-trip.
         endAllActivities()
+        // "Your stop is next": a notification (shown in the app too), and spoken if the
+        // landmark voice is on.
+        UNUserNotificationCenter.current().delegate = self
+        transit.onDestinationPicked = {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
+        transit.onApproach = { [weak self] text in
+            let content = UNMutableNotificationContent()
+            content.title = "Your stop"
+            content.body = text
+            content.sound = .default
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: "stop-approach", content: content, trigger: nil))
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            if let self, self.landmarks.speak { self.landmarks.announce(text) }
+            self?.updateLiveActivity(force: true)
+        }
     }
 
     // MARK: Display helpers
@@ -334,11 +352,16 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         } else if proEnabled, transit.state == .found, let trip = transit.trip {
             state.flightLabel = "\(trip.title) → \(trip.direction)"
             state.tripIcon = trip.symbol
-            if let next = transit.next {
+            if let dest = transit.destinationStop {
+                state.flightRemaining = "⚑ " + [dest.stop.name, dest.timeText].compactMap { $0 }.joined(separator: " ")
+            } else if let next = transit.next {
                 state.flightRemaining = [next.stop.name, next.timeText].compactMap { $0 }.joined(separator: " ")
             }
             if let p = transit.progress {
                 state.flightProgress = Int((p * 100).rounded())
+            }
+            if let d = transit.destinationProgress {
+                state.destinationProgress = Int((d * 100).rounded())
             }
         }
         // The island shows the 0–60 timer only when the app's panel is on 0–60.
@@ -423,4 +446,12 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 extension SpeedUnit {
     /// 0–60 mph in mph, 0–100 km/h otherwise.
     var launchTarget: LaunchTarget { self == .mph ? .mph60 : .kmh100 }
+}
+
+extension SpeedTracker: UNUserNotificationCenterDelegate {
+    /// Show the stop reminder even while the app is open.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
+    }
 }
