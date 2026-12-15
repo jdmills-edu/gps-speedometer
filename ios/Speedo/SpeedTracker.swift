@@ -63,11 +63,15 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// Set by the app from Store.hasPro; takes effect immediately, even mid-trip.
     var proEnabled = false {
         didSet {
+            if !proEnabled { landmarks.clear() }
             guard proEnabled != oldValue, isRunning else { return }
             manager.allowsBackgroundLocationUpdates = proEnabled
             if proEnabled { startLiveActivity() } else { endAllActivities() }
         }
     }
+
+    /// Landmarks ahead (Pro). Its own ObservableObject so the list can redraw on its own.
+    let landmarks = LandmarkTracker()
 
     private let manager = CLLocationManager()
     private var last: CLLocation?
@@ -151,6 +155,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         UIApplication.shared.isIdleTimerDisabled = false
         gMeter.drop()
         launchTimer.stop()
+        landmarks.clear()
         endAllActivities()
     }
 
@@ -249,6 +254,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         source = src
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
         status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
+        if proEnabled, good { landmarks.update(location: c, course: course, speed: s ?? 0) }
     }
 
     // MARK: Live Activity
@@ -266,6 +272,11 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             gLevel: GLevel.of(gMeter.current),
             hasG: gMeter.current != nil,
             tripStart: tripStart)
+        if proEnabled, let next = landmarks.next {
+            state.poiName = next.landmark.title
+            state.poiDetail = next.detail(unit: unit)
+            state.poiTurn = Int((next.bearing / 15).rounded())
+        }
         // The island shows the 0–60 timer only when the app's panel is on 0–60.
         guard accelMode == .launch else { return state }
         let lt = launchTimer

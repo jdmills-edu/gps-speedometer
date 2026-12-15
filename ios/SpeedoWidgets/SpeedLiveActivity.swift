@@ -30,12 +30,19 @@ struct SpeedLiveActivity: Widget {
 }
 
 private extension IslandState {
-    static func preview(speed: Int, level: Int, g: Int, phase: LaunchPhase = .off) -> IslandState {
-        IslandState(speedText: "\(speed)", maxText: "71", distanceText: "12.34", unit: "mph",
+    static func preview(speed: Int, level: Int, g: Int, phase: LaunchPhase = .off,
+                        landmark: Bool = false) -> IslandState {
+        var s = IslandState(speedText: "\(speed)", maxText: "71", distanceText: "12.34", unit: "mph",
                     distanceUnit: "mi", goodFix: true, speedLevel: level, maxLevel: 14,
                     gLevel: g, hasG: true, tripStart: .now.addingTimeInterval(-1395),
                     launchPhase: phase, launchStart: .now.addingTimeInterval(-4),
                     launchText: "7.8 s", launchBest: "7.8 s", launchLabel: "0–60", newBest: true)
+        if landmark {
+            s.poiName = "Ely Cathedral"
+            s.poiDetail = "1.2 mi right · 40 s"
+            s.poiTurn = 3
+        }
+        return s
     }
 }
 
@@ -43,7 +50,7 @@ private extension IslandState {
     SpeedLiveActivity()
 } contentStates: {
     IslandState.preview(speed: 28, level: 6, g: 3)
-    IslandState.preview(speed: 64, level: 13, g: 0)
+    IslandState.preview(speed: 64, level: 13, g: 0, landmark: true)
     IslandState.preview(speed: 52, level: 10, g: -11)
     IslandState.preview(speed: 60, level: 12, g: 4, phase: .done)
 }
@@ -58,6 +65,6 @@ private extension IslandState {
 #Preview("Lock Screen", as: .content, using: SpeedActivityAttributes()) {
     SpeedLiveActivity()
 } contentStates: {
-    IslandState.preview(speed: 64, level: 13, g: 0)
+    IslandState.preview(speed: 64, level: 13, g: 0, landmark: true)
     IslandState.preview(speed: 92, level: 18, g: 9)
 }

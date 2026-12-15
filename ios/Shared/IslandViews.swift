@@ -348,6 +348,36 @@ struct FixWarning: View {
     }
 }
 
+/// Next landmark ahead (Pro): an arrow pointing at it relative to your direction of
+/// travel, its name, and "1.2 km right · 40 s".
+struct LandmarkLine: View {
+    let model: IslandModel
+
+    var body: some View {
+        if model.live, let name = model.s.poiName {
+            HStack(spacing: 6) {
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .rotationEffect(.degrees(Double(model.s.poiTurn) * 15))
+                    .foregroundStyle(IslandColor.gold)
+                Text(name)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                Text(model.s.poiDetail)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            .font(.system(size: 13, design: .rounded))
+            .foregroundStyle(.white.opacity(0.9))
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 // MARK: Island regions
 
 struct IslandCompactLeading: View {
@@ -433,6 +463,7 @@ struct IslandExpandedBottom: View {
         VStack(spacing: 8) {
             SpeedBar(model: model)
             if model.live { TripStats(model: model) } else { FixWarning(model: model) }
+            LandmarkLine(model: model)
         }
         .padding(.horizontal, 6)
         .padding(.top, 2)
@@ -453,6 +484,7 @@ struct LockScreenBanner: View {
             }
             SpeedBar(model: model, height: 7)
             if model.live { TripStats(model: model) } else { FixWarning(model: model) }
+            LandmarkLine(model: model)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 18)

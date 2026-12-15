@@ -5,12 +5,13 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Lancetta uses your location to measure speed, distance and heading.</string>
+	<string>Lancetta uses your location to measure speed, distance and heading, and to find landmarks ahead of you.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
+		<string>audio</string>
 	</array>
 </dict>
 </plist>

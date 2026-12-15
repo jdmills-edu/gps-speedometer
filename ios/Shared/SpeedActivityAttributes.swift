@@ -30,6 +30,11 @@ struct SpeedActivityAttributes: ActivityAttributes {
         var launchBest: String = ""   // "7.5 s"
         var launchLabel: String = ""  // "0–60" or "0–100"
         var newBest: Bool = false
+
+        /// Next landmark ahead (Pro), nil when there isn't one.
+        var poiName: String?
+        var poiDetail: String = ""   // "1.2 km right · 40 s"
+        var poiTurn: Int = 0         // direction from your heading, in 15° steps, + = right
     }
 }
 

@@ -28,6 +28,8 @@ struct PaywallView: View {
                             detail: "Your trip keeps counting when you leave the app.")
                     Feature(icon: "chart.bar.fill", title: "Trip stats",
                             detail: "Max speed, moving average and distance.")
+                    Feature(icon: "binoculars.fill", title: "Landmarks ahead",
+                            detail: "What's coming up on your left and right, read out as you pass.")
                 }
                 .padding(.vertical, 6)
 

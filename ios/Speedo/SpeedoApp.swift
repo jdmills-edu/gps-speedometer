@@ -14,6 +14,7 @@ struct SpeedoApp: App {
             } else {
                 ContentView()
                     .environmentObject(tracker)
+                    .environmentObject(tracker.landmarks)
                     .environmentObject(store)
                     .onAppear { DemoDrive.startIfRequested(tracker) }
                     .onChange(of: store.access, initial: true) { _, _ in
@@ -23,6 +24,7 @@ struct SpeedoApp: App {
             #else
             ContentView()
                 .environmentObject(tracker)
+                .environmentObject(tracker.landmarks)
                 .environmentObject(store)
                 .onChange(of: store.access, initial: true) { _, _ in
                     tracker.proEnabled = store.hasPro

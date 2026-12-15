@@ -18,6 +18,7 @@ struct ContentView: View {
                         speedPanel
                         VStack(spacing: 8) {
                             AccelPanel()
+                            AheadPanel(rows: 1, hasPro: store.hasPro) { showPaywall = true }
                             stats
                             Spacer(minLength: 0)
                             controls
@@ -32,6 +33,7 @@ struct ContentView: View {
                     header
                     speedPanel
                     AccelPanel()
+                    AheadPanel(rows: 2, hasPro: store.hasPro) { showPaywall = true }
                     stats
                     controls
                     proLine
@@ -213,6 +215,126 @@ private struct AccelPanel: View {
     }
 }
 
+/// Landmarks coming up (Pro): name, which side, how far, and when you'll pass it.
+/// Tap one to open its Wikipedia article.
+private struct AheadPanel: View {
+    @EnvironmentObject private var t: SpeedTracker
+    @EnvironmentObject private var ahead: LandmarkTracker
+    let rows: Int
+    let hasPro: Bool
+    let onLocked: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Label("Ahead", systemImage: "binoculars.fill")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if hasPro {
+                    Button {
+                        ahead.speak.toggle()
+                    } label: {
+                        Image(systemName: ahead.speak ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .frame(width: 30, height: 24)
+                    }
+                    .tint(ahead.speak ? .speedoRed : .secondary)
+                    .accessibilityLabel(ahead.speak ? "Spoken alerts on" : "Spoken alerts off")
+                    .disabled(!ahead.enabled)
+
+                    Toggle("Landmarks", isOn: $ahead.enabled)
+                        .labelsHidden()
+                        .controlSize(.mini)
+                        .tint(.speedoRed)
+                        .accessibilityLabel("Show landmarks ahead")
+                } else {
+                    Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                }
+            }
+
+            if !hasPro {
+                Text("Landmarks to your left and right, read out as you pass. Pro.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            } else if !ahead.enabled {
+                placeholder("Off. Turn on to see landmarks along your way.")
+            } else if ahead.items.isEmpty {
+                placeholder(emptyText)
+            } else {
+                ForEach(ahead.items.prefix(rows)) { item in
+                    AheadRow(item: item, unit: t.unit)
+                }
+                Text("From Wikipedia")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(.separator)))
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { if !hasPro { onLocked() } }
+    }
+
+    private var emptyText: String {
+        guard t.isRunning else { return "Landmarks along your way appear here while you're moving." }
+        switch ahead.status {
+        case .searching: return "Looking for landmarks…"
+        case .failed: return "Couldn't reach Wikipedia. Trying again shortly."
+        case .ready: return "Nothing notable ahead right now."
+        case .idle, .waitingForMovement: return "Waiting until you're moving."
+        }
+    }
+
+    private func placeholder(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+    }
+}
+
+private struct AheadRow: View {
+    let item: AheadItem
+    let unit: SpeedUnit
+
+    var body: some View {
+        let row = HStack(spacing: 10) {
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 15, weight: .bold))
+                .rotationEffect(.degrees(item.bearing))
+                .animation(.easeInOut, value: Int(item.bearing))
+                .foregroundStyle(Color.speedoRed)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.landmark.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text([item.landmark.summary, item.detail(unit: unit)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .combine)
+
+        if let url = item.landmark.url {
+            Link(destination: url) { row }
+        } else {
+            row
+        }
+    }
+}
+
 /// Bar centred on zero: green to the right when accelerating, red to the left when braking.
 /// Full scale is ±0.5 g, which covers ordinary driving; harder than that pins it.
 private struct GBar: View {
@@ -301,5 +423,6 @@ private struct Panel: View {
 #Preview {
     ContentView()
         .environmentObject(SpeedTracker())
+        .environmentObject(SpeedTracker().landmarks)
         .environmentObject(Store())
 }

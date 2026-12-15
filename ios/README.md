@@ -118,6 +118,7 @@ SIMCTL_CHILD_SPEEDO_DEMO=1 SIMCTL_CHILD_SPEEDO_ACCEL=t xcrun simctl launch boote
 | On-screen speed, units, accuracy, heading, source, g-meter, 0-60 | Dynamic Island and Lock Screen Live Activity |
 | | Background tracking (keeps counting outside the app) |
 | | Trip stats: max, average, distance |
+| | Landmarks ahead, with spoken alerts |
 
 `Speedo/Store.swift` handles it with StoreKit 2; `Speedo/PaywallView.swift` is the sheet.
 No server and no subscription: the trial is a free in-app purchase whose purchase date
@@ -157,6 +158,37 @@ Purchases are fake and free.
 4. Set the app's price to **Free**.
 5. Optional: join the App Store Small Business Program so Apple's cut is 15% rather
    than 30% (about $2.54 per sale).
+
+## Landmarks ahead (Pro)
+
+`Speedo/Landmarks.swift`. While you're moving faster than about 10 km/h, the app shows the
+most notable places coming up on your left and right, from Wikipedia: the Ahead panel lists
+two (one in landscape), and the expanded Dynamic Island and Lock Screen show the next one.
+
+- **Lookup:** articles with coordinates within 10 km of a point a few kilometres ahead,
+  repeated every 3 km or 5 minutes, never more than once every 30 s. The position is
+  rounded to about 1 km before it's sent. No key needed.
+- **Geometry:** relative to the GPS course (not the compass, which is useless in a car
+  or train): how far ahead the closest point is, and how far off your line. It looks
+  about 5 minutes ahead (1.5 to 8 km); mountains are allowed further off to the side.
+- **Ranking:** article length as a rough measure of notability, plus a bonus for
+  landmarks, mountains, stations, rivers and lakes; nearer your line ranks higher. Shown
+  items get a bonus so the list doesn't flicker. Regions (countries, counties) are skipped,
+  since their coordinates are just their middle.
+- **Spoken alerts:** each place once, about 45 s before you pass it: "Coming up on your
+  right: Ely Cathedral. Cathedral in Ely, England." Music and podcasts duck while it
+  speaks, and it works with the app in the background (`UIBackgroundModes: audio`).
+  The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
+- Tapping a landmark opens its Wikipedia article.
+
+**Before release:**
+- Add a contact (website or email) to `Wikipedia.userAgent` in `Landmarks.swift`, as
+  [Wikimedia's User-Agent policy](https://meta.wikimedia.org/wiki/User-Agent_policy) asks.
+- App Store Connect › App Privacy: declare **Coarse Location**, used for **App
+  Functionality**, **not linked** to the user, **not used for tracking**. The privacy
+  manifest already says this.
+- If App Review asks about the audio background mode: it's for spoken landmark
+  alerts while the app runs in the background for location.
 
 ## Adding files
 
