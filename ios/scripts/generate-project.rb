@@ -59,7 +59,7 @@ common = {
   'SWIFT_VERSION' => '5.0',
   'TARGETED_DEVICE_FAMILY' => '1',
   'MARKETING_VERSION' => '1.0',
-  'CURRENT_PROJECT_VERSION' => '3',
+  'CURRENT_PROJECT_VERSION' => '4',
   'GENERATE_INFOPLIST_FILE' => 'YES',
   'SWIFT_EMIT_LOC_STRINGS' => 'YES',
   'ENABLE_PREVIEWS' => 'YES',
@@ -70,6 +70,9 @@ app.build_configurations.each do |c|
     'PRODUCT_NAME' => '$(TARGET_NAME)',
     'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta',
     'INFOPLIST_FILE' => 'Config/Speedo-Info.plist',
+    # NO: every Pro feature is on and the store is never shown (testing without App
+    # Store Connect). YES: the 7-day trial and $2.99 purchase gate Pro as designed.
+    'LANCETTA_STORE_ENABLED' => 'NO',
     'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta',
     'INFOPLIST_KEY_UIApplicationSceneManifest_Generation' => 'YES',
     'INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents' => 'YES',

@@ -13,5 +13,7 @@
 		<string>location</string>
 		<string>audio</string>
 	</array>
+	<key>LancettaStoreEnabled</key>
+	<string>$(LANCETTA_STORE_ENABLED)</string>
 </dict>
 </plist>

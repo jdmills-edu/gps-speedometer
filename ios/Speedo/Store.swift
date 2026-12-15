@@ -22,7 +22,16 @@ final class Store: ObservableObject {
         case pro                     // purchased
     }
 
-    @Published private(set) var access: Access = .loading
+    /// The store switch: the LANCETTA_STORE_ENABLED build setting (Info.plist key
+    /// LancettaStoreEnabled). NO unlocks every Pro feature and never shows the store, for
+    /// testing before the in-app purchases exist in App Store Connect. Set it to YES (in
+    /// both Debug and Release) to test the trial and $2.99 purchase, and for release.
+    static let storeEnabled: Bool = {
+        let v = Bundle.main.object(forInfoDictionaryKey: "LancettaStoreEnabled") as? String
+        return ["YES", "1", "TRUE"].contains(v?.uppercased() ?? "YES")
+    }()
+
+    @Published private(set) var access: Access = Store.storeEnabled ? .loading : .pro
     @Published private(set) var proProduct: Product?
     @Published private(set) var trialProduct: Product?
     @Published private(set) var busy = false
@@ -75,7 +84,10 @@ final class Store: ObservableObject {
                 await self?.refresh()
             }
         }
-        Task { await loadProducts(); await refresh() }
+        Task {
+            if Store.storeEnabled { await loadProducts() }
+            await refresh()
+        }
     }
 
     func loadProducts() async {
@@ -105,6 +117,7 @@ final class Store: ObservableObject {
         } else {
             access = .trialAvailable
         }
+        if !Store.storeEnabled { access = .pro }
         #if DEBUG
         if let forced = Store.debugAccess { access = forced }
         #endif
