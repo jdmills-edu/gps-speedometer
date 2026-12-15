@@ -4,6 +4,7 @@ struct ContentView: View {
     @EnvironmentObject private var t: SpeedTracker
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var flights: FlightFinder
+    @EnvironmentObject private var transit: TransitFinder
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var showPaywall = false
 
@@ -50,10 +51,12 @@ struct ContentView: View {
         }
     }
 
-    /// In the air the flight card replaces the g-meter.
+    /// In the air the flight card replaces the g-meter; on a train, tram or bus, the transit card.
     @ViewBuilder private var accelOrFlight: some View {
         if store.hasPro && flights.state != .off {
             FlightCard()
+        } else if store.hasPro && (transit.trip != nil || transit.guess != nil) {
+            TransitCard()
         } else {
             AccelPanel()
         }
@@ -458,5 +461,6 @@ private struct Panel: View {
         .environmentObject(SpeedTracker())
         .environmentObject(SpeedTracker().landmarks)
         .environmentObject(SpeedTracker().flights)
+        .environmentObject(SpeedTracker().transit)
         .environmentObject(Store())
 }

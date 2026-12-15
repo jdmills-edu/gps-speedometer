@@ -378,7 +378,7 @@ struct LandmarkLine: View {
     }
 }
 
-/// The flight you're on (Pro): replaces the trip stats in the air.
+/// The flight (or train, tram, bus) you're on (Pro): replaces the trip stats.
 struct FlightLine: View {
     let model: IslandModel
 
@@ -386,13 +386,14 @@ struct FlightLine: View {
         if let label = model.s.flightLabel {
             VStack(spacing: 4) {
                 HStack(spacing: 6) {
-                    Image(systemName: "airplane")
+                    Image(systemName: model.s.tripIcon ?? "airplane")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(IslandColor.gold)
                     Text(label).fontWeight(.semibold).lineLimit(1)
                     Spacer(minLength: 4)
                     if !model.s.flightRemaining.isEmpty {
                         Text(model.s.flightRemaining).foregroundStyle(.secondary).monospacedDigit()
+                            .lineLimit(1)
                     }
                 }
                 if model.s.flightProgress >= 0 {

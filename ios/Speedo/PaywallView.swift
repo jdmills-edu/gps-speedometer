@@ -30,6 +30,8 @@ struct PaywallView: View {
                             detail: "Max speed, moving average and distance.")
                     Feature(icon: "airplane", title: "Your flight, identified",
                             detail: "On board with Wi-Fi: flight number, aircraft, route and time to landing.")
+                    Feature(icon: "train.side.front.car", title: "Your train, identified",
+                            detail: "In Germany: the train, tram or bus you're on, the next stop, live delays and platforms.")
                     Feature(icon: "binoculars.fill", title: "Landmarks ahead",
                             detail: "What's coming up on your left and right, read out as you pass. In flight: mountains, lakes, rivers and cities from the window, offline.")
                 }

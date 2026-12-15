@@ -249,6 +249,42 @@ they aren't used. `scripts/build-flightdata.py` rebuilds the two tables.
 **App Privacy:** the coarse location already declared covers this (rounded positions to
 adsb.lol); Planespotters only receives the aircraft's ICAO address.
 
+## Train, tram and bus identification, Germany (Pro)
+
+`Speedo/TransitFinder.swift` and `Speedo/TransitViews.swift`. On the ground in Germany it
+works out which train, tram or bus you're on ("RE 1 → Magdeburg Hbf"), from Deutsche
+Bahn's live timetable for all of Germany (ICE to local bus) via
+[db.transport.rest](https://v6.db.transport.rest):
+
+1. You stop within ~500 m of a station for at least 8 s. Its stops nearby are fetched for
+   your position rounded to 0.01° (about 1 km); the nearest is picked on the phone.
+2. When you pull away (over 4 m/s), that station's departures around that moment are
+   fetched with live delays. Those within 2 minutes are candidates (up to 4), and their
+   next stop must lie within 75° of your course. Over 100 km/h, buses and trams drop out.
+   The card shows "Probably RE 1 → … Confirming at the next stop."
+3. At the next stop, the candidate whose next stop is that station is confirmed. After
+   that each stop advances the trip; a stop that isn't on the route, or 5 minutes stopped,
+   ends it. Times, delays and platforms refresh every 2 minutes.
+
+In the app the transit card takes the g-meter's place; tap it for every stop with live
+times, platforms and **Not my train**. In the Dynamic Island and on the Lock Screen the
+flight line shows the line, direction, next stop with its time, and progress, with a
+train, tram or bus symbol (`tripIcon` in the activity state).
+
+**Testing:** start the app on the platform (Pro or trial on), keep it in the foreground
+or with the Live Activity running, board, and ride two stops. It needs a GPS fix at
+stations, so underground U-Bahn won't work; above-ground S-Bahn, regional trains, trams
+and buses should. Two services leaving the same platform in the same minute toward the
+same next stop can't be told apart until they diverge.
+
+**Before release:** db.transport.rest is a free community server (open source,
+[derhuerst/db-rest](https://github.com/derhuerst/db-rest)) without guarantees. Host your
+own db-rest instance and change `DBRest.base`, or move to Deutsche Bahn's official API
+Marketplace. The details sheet credits "Deutsche Bahn via db.transport.rest".
+
+**App Privacy:** the coarse location already declared covers this (rounded positions to
+db.transport.rest).
+
 ## App icon
 
 A compass that is also a speedometer: a compass bezel with N E S W, the speed gauge

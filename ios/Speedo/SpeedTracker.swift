@@ -63,7 +63,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// Set by the app from Store.hasPro; takes effect immediately, even mid-trip.
     var proEnabled = false {
         didSet {
-            if !proEnabled { landmarks.clear(); flights.reset() }
+            if !proEnabled { landmarks.clear(); flights.reset(); transit.reset() }
             guard proEnabled != oldValue, isRunning else { return }
             manager.allowsBackgroundLocationUpdates = proEnabled
             if proEnabled { startLiveActivity() } else { endAllActivities() }
@@ -74,6 +74,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     let landmarks = LandmarkTracker()
     /// Which flight you're on, from ADS-B (Pro).
     let flights = FlightFinder()
+    /// Which train, tram or bus you're on in Germany, from DB timetables (Pro).
+    let transit = TransitFinder()
 
     private let manager = CLLocationManager()
     private var last: CLLocation?
@@ -159,6 +161,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         launchTimer.stop()
         landmarks.clear()
         flights.reset()
+        transit.reset()
         endAllActivities()
     }
 
@@ -261,6 +264,11 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             landmarks.update(location: c, course: course, speed: s ?? 0, unit: unit)
             flights.update(location: c, speed: s ?? 0, course: course,
                            forceFlight: landmarks.enabled && landmarks.modeSetting == .flight)
+            if flights.state == .off {
+                transit.update(location: c, speed: s ?? 0, course: course)
+            } else if transit.state != .off {
+                transit.reset()
+            }
         }
     }
 
@@ -289,6 +297,15 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             if let p = flights.progress {
                 state.flightRemaining = p.remainingTimeText ?? ""
                 state.flightProgress = Int((p.fraction * 100).rounded())
+            }
+        } else if proEnabled, transit.state == .found, let trip = transit.trip {
+            state.flightLabel = "\(trip.line) → \(trip.direction)"
+            state.tripIcon = trip.symbol
+            if let next = transit.next {
+                state.flightRemaining = [next.stop.name, next.timeText].compactMap { $0 }.joined(separator: " ")
+            }
+            if let i = transit.nextIndex, trip.stopovers.count > 1 {
+                state.flightProgress = Int((Double(i) / Double(trip.stopovers.count - 1) * 100).rounded())
             }
         }
         // The island shows the 0–60 timer only when the app's panel is on 0–60.
