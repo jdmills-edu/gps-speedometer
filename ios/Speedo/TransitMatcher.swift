@@ -11,7 +11,9 @@ import Foundation
 //   • how far you are from its route (50 m tolerance; 250 m when the operator only
 //     publishes straight lines between stops),
 //   • how far you are ahead of or behind where it should be, in seconds along the route
-//     (60 s tolerance with live data, 150 s without),
+//     (90 s tolerance with live data, 180 s without: real trains accelerate, brake
+//     and run early or late, so the first ride, on a Stuttgart S1, sat at "Probably"
+//     with 60 s),
 //   • whether it's heading your way.
 // Scores add up as evidence (decaying by 0.7 a poll). Standing still adds more: vehicles
 // due to stand at a stop here gain, those due to pass straight through lose most of theirs.
@@ -116,7 +118,7 @@ struct TransitMatcher {
         }
         for (id, sc) in scores {
             evidence[id, default: 0] += sc
-            if sc > 0.5 { goodTimes[id, default: []].append(fix.time) }
+            if sc > 0.35 { goodTimes[id, default: []].append(fix.time) }
         }
         evidence = evidence.filter { $0.value > 0.02 }
         return scores.values.max() ?? 0
@@ -168,7 +170,7 @@ struct TransitMatcher {
         let span = times.last.map { $0.timeIntervalSince(times[0]) } ?? 0
         let enough = (times.count >= 3 && span >= 60 && stoppedRight.contains(best))
             || (times.count >= 5 && span >= 150)
-        if enough && e >= 1.8 && e >= 1.6 * rival { return .found(best) }
+        if enough && e >= 1.4 && e >= 1.6 * rival { return .found(best) }
         if e >= 1.2 && e >= 1.3 * rival { return .probably(best) }
         return .nothing
     }
@@ -195,7 +197,7 @@ struct TransitMatcher {
         // Outside its running time it's standing at a stop: time from you to that stop.
         if f < 0 { lag = p.along / vseg + (p.along > 50 ? -f * dur : 0) }
         if f > 1 { lag = -(line.length - p.along) / vseg - (line.length - p.along > 50 ? (f - 1) * dur : 0) }
-        let tt: Double = s.realTime ? 60 : 150
+        let tt: Double = s.realTime ? 90 : 180
 
         var heading = 1.0
         if let course = fix.course, let brg = p.bearing, fix.speed > 3 {

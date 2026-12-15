@@ -57,7 +57,7 @@ func path(_ trip: TransitTrip, t0: Date, seconds: Double, step: Double, lag: Dou
     let label = lag > 60 ? "car \(Int(lag))s behind \(trip.title)" : "riding \(trip.title) (\(trip.mode)) → \(trip.direction)"
     print("== \(label): \(trip.stopovers.count) stops, \(trip.shape.count) shape points")
     let finder = TransitFinder()
-    let t0 = Date()
+    let t0 = ProcessInfo.processInfo.environment["T0"].flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
     var last = ""
     var result = "nothing"
     for f in path(trip, t0: t0, seconds: minutes * 60, step: 5, lag: lag) {

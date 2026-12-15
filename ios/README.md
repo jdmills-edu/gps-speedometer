@@ -268,8 +268,8 @@ flight identification does, with no need to wait at a station.
 1. While you move (over 3 m/s), every 30 s, the vehicles within about 1.3 km of your
    position rounded to 0.01° are fetched for ±90 s around the fix. Each is scored on
    distance from its route (50 m tolerance, 250 m where the feed only has straight lines
-   between stops), how far ahead or behind where it should be you are in seconds (60 s
-   tolerance with live data, 150 s without), and heading. Over 100 km/h, buses, trams and
+   between stops), how far ahead or behind where it should be you are in seconds (90 s
+   tolerance with live data, 180 s without), and heading. Over 100 km/h, buses, trams and
    ferries drop out.
 2. Scores add up as evidence, decaying each poll. When you stand still for 10 s, vehicles
    due to stand at a stop here gain and those due to pass straight through lose most of
@@ -286,6 +286,12 @@ flight identification does, with no need to wait at a station.
 
 In a car nothing matches, so polling backs off to every 2 and then 5 minutes. A query is
 about 30 KB (gzip) in central Berlin, less elsewhere.
+
+**First real ride** (Stuttgart S1, build 4) stayed at "Probably S1 → Herrenberg": real trains
+accelerate, brake and run early or late, so per-poll scores sat just under the bar.
+Build 5 widens the time tolerance and lowers the bar; replaying that S1 now confirms it
+in 2½ minutes, and realistic (accelerating, ±45 s) rides on S1, S2, S3, S4, M8 and M29
+all confirm, with no more false matches on roads than before.
 
 **Tested** against live Transitous data in Berlin (Dec 2026), with simulated riders on
 real running trips, using the app's own Swift code compiled on Linux: U2, RE2, tram 18,
