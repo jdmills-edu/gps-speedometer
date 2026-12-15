@@ -96,7 +96,7 @@ struct ContentView: View {
 
     private var header: some View {
         HStack {
-            Text("GPS speedometer").font(.headline)
+            Text("Lancetta").font(.headline)
             Spacer()
             Circle().fill(t.status.color).frame(width: 10, height: 10)
             Text(t.status.label).font(.subheadline).foregroundStyle(.secondary)
