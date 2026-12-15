@@ -150,6 +150,23 @@ final class TransitFinder: ObservableObject {
         stopChecked = false
     }
 
+    /// "Yes, that's it": the rider confirms the guess, so follow it now.
+    func confirmGuess() {
+        guard state == .checking, let id = guessId else { return }
+        confirm(id)
+    }
+
+    /// "No": not this line. Drop it (and its duplicates) and keep looking.
+    func rejectGuess() {
+        guard let id = guessId else { return }
+        rejected.insert(id)
+        rejected.formUnion(matcher.forget(id))
+        guess = nil
+        guessId = nil
+        state = .off
+        apply(matcher.verdict())
+    }
+
     /// "Not this one": forget it and don't pick it again.
     func reject() {
         if let id = trip?.id ?? guessId { rejected.insert(id) }

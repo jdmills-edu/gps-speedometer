@@ -12,11 +12,19 @@ struct TransitCard: View {
             } else if let guess = transit.guess {
                 HStack(spacing: 8) {
                     Image(systemName: guess.symbol).foregroundStyle(.secondary)
-                    Text("Probably \(guess.title) → \(guess.direction). Checking…")
+                    Text("Probably \(guess.title) → \(guess.direction)")
                         .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                    Spacer(minLength: 0)
-                    ProgressView().controlSize(.small)
+                    Spacer(minLength: 4)
+                    // You know which train you're on: say so instead of waiting.
+                    Button("No") { transit.rejectGuess() }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("No, not \(guess.title)")
+                    Button("Yes") { transit.confirmGuess() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.speedoRed)
+                        .accessibilityLabel("Yes, I'm on \(guess.title)")
                 }
+                .controlSize(.small)
                 .frame(minHeight: 44)
             }
         }

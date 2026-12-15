@@ -301,6 +301,9 @@ prototype also identified S3, S41, S42, S85, M8, M10, 245 and RE7. Two lines sha
 track and stops a minute apart (S8 and S41 on the Ring) stay at "Probably" until they
 diverge. That's the honest answer.
 
+While it says "Probably …", the card has **Yes** and **No** buttons: Yes follows that trip
+straight away; No drops that line (and duplicates of it) and keeps looking.
+
 In the app, the transit card takes the g-meter's place; tap it for every stop with live
 times and platforms, and **Not this one**. In the Dynamic Island and on the Lock Screen,
 the flight line shows the line, direction, next stop with its time, and progress, with

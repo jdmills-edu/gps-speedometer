@@ -101,6 +101,20 @@ struct TransitMatcher {
 
     var hasCandidates: Bool { (evidence.values.max() ?? 0) > 0.3 }
 
+    /// Drops a trip and any other trip with the same line name (feeds can carry the same
+    /// vehicle twice). Returns the ids dropped.
+    @discardableResult
+    mutating func forget(_ id: String) -> [String] {
+        let name = names[id]
+        let ids = evidence.keys.filter { $0 == id || (name != nil && !name!.isEmpty && name != "?" && names[$0] == name) }
+        for k in ids + [id] {
+            evidence[k] = nil
+            goodTimes[k] = nil
+            stoppedRight.remove(k)
+        }
+        return ids
+    }
+
     /// One poll while moving. Returns the best score, for backing off when nothing's near.
     @discardableResult
     mutating func observe(_ segments: [Motis.Segment], fix: Fix, ignoring rejected: Set<String>) -> Double {
