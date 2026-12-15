@@ -182,6 +182,27 @@ two (one in landscape), and the expanded Dynamic Island and Lock Screen show the
   The speaker button in the Ahead panel turns it off; the switch turns landmarks off.
 - Tapping a landmark opens its Wikipedia article.
 
+### Trips: recording and replay
+
+Every Start → Stop is recorded as a **leg** (`Recording.swift`): the GPS track, thinned to
+a point every 2 s / 5 m (at least every 15 s), and **spans**, one per way of travelling,
+split automatically as `Travel` changes (walking → S1 → Herrenberg → walking). Standing
+still joins the span around it; spans under 45 s (detection flicker) fold into their
+neighbour; a vehicle named partway through names its whole span. Legs under a minute and
+100 m are dropped. The leg in progress is written every minute, so a crash or force-quit
+keeps it (recovered at the next launch).
+
+The route button in the header (red while recording) opens **Trips**: recordings, and
+trips made from them. Edit, select legs (or trips), Combine: one trip, legs in time order,
+the time between them a **gap** (dashed on the map, "Gap · 25 min · 1.2 km · not
+recorded" in the timeline). A trip or leg shows the route coloured by mode, start and end
+flags, distance, recorded time, door-to-door time, top speed, time per mode, and the
+timeline; **Replay** moves a marker along it at 10–1000× with speed, mode and vehicle,
+gaps marked on the scrubber and skipped. Trips can be renamed, ungrouped, or have a leg
+taken out. "Record trips" turns it off. Everything stays in Application Support/Recordings.
+
+`scripts/recording-test/run.sh` tests the recorder and store on Linux.
+
 ### Travel modes: theme, gauge and panels
 
 `Travel` (Travel.swift) is how you're moving: a flight or the identified vehicle's mode

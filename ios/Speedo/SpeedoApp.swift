@@ -17,6 +17,7 @@ struct SpeedoApp: App {
                     .environmentObject(tracker.landmarks)
                     .environmentObject(tracker.flights)
                     .environmentObject(tracker.transit)
+                    .environmentObject(tracker.trips)
                     .environmentObject(store)
                     .onAppear { DemoDrive.startIfRequested(tracker) }
                     .onChange(of: store.access, initial: true) { _, _ in
@@ -29,6 +30,7 @@ struct SpeedoApp: App {
                 .environmentObject(tracker.landmarks)
                 .environmentObject(tracker.flights)
                 .environmentObject(tracker.transit)
+                    .environmentObject(tracker.trips)
                 .environmentObject(store)
                 .onChange(of: store.access, initial: true) { _, _ in
                     tracker.proEnabled = store.hasPro

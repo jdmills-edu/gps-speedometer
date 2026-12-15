@@ -1,0 +1,377 @@
+import Combine
+import CoreLocation
+import Foundation
+
+// Trip recorder. Every Start → Stop is a *leg*: the GPS track plus *spans*, one per way of
+// travelling (walking, then the S1 to Herrenberg, then walking), split automatically as
+// the mode changes. Legs can be combined by hand into a *trip*; the time between them is a
+// gap, drawn dashed. Everything stays on the phone (Application Support/Recordings).
+//
+// No SwiftUI here, so the logic runs in the Linux harness (scripts/transit-sim).
+
+struct TrackPoint: Codable, Equatable {
+    var t: Double      // seconds since 1970
+    var lat: Double
+    var lon: Double
+    var v: Float       // speed, m/s
+
+    var date: Date { Date(timeIntervalSince1970: t) }
+    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+}
+
+/// One way of travelling within a leg. `travel` is a Travel raw value ("walking", "train"…).
+struct ModeSpan: Codable, Equatable {
+    var travel: String
+    var label: String?   // "S1 → Herrenberg", "LH 1234 · MUC → FRA"
+    var start: Double
+    var end: Double
+
+    var duration: Double { end - start }
+}
+
+/// A leg without its points (the list shows these; points load when opened).
+struct LegSummary: Codable, Identifiable, Equatable {
+    var id: UUID
+    var start: Date
+    var end: Date
+    var distance: Double     // m
+    var maxSpeed: Double     // m/s
+    var spans: [ModeSpan]
+    var tripId: UUID?
+    var first: TrackPoint?
+    var last: TrackPoint?
+
+    var duration: Double { end.timeIntervalSince(start) }
+
+    /// Ways of travelling in order, repeats collapsed: ["walking", "train", "walking"].
+    var modes: [String] {
+        spans.map(\.travel).reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+    }
+
+    /// The first vehicle or flight named, if any.
+    var mainLabel: String? { spans.compactMap(\.label).first }
+}
+
+struct Trip: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var legIds: [UUID]
+}
+
+/// Between two legs of a trip.
+struct TripGap: Equatable {
+    var from: Date
+    var to: Date
+    var distance: Double? // straight line, m
+    var duration: Double { to.timeIntervalSince(from) }
+}
+
+// MARK: - Store
+
+final class TripStore: ObservableObject {
+    @Published private(set) var legs: [LegSummary] = []   // newest first
+    @Published private(set) var trips: [Trip] = []        // newest first
+
+    let directory: URL
+    private var pointsCache: [UUID: [TrackPoint]] = [:]
+
+    init(directory: URL? = nil) {
+        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Recordings", isDirectory: true)
+        self.directory = base
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        load()
+    }
+
+    private var indexURL: URL { directory.appendingPathComponent("index.json") }
+    private func pointsURL(_ id: UUID) -> URL { directory.appendingPathComponent("\(id.uuidString).points.json") }
+    var activeURL: URL { directory.appendingPathComponent("active.json") }
+
+    private struct Index: Codable {
+        var legs: [LegSummary]
+        var trips: [Trip]
+    }
+
+    private func load() {
+        if let data = try? Data(contentsOf: indexURL),
+           let index = try? JSONDecoder().decode(Index.self, from: data) {
+            legs = index.legs
+            trips = index.trips
+        }
+        sort()
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(Index(legs: legs, trips: trips)) else { return }
+        try? data.write(to: indexURL, options: .atomic)
+    }
+
+    private func sort() {
+        legs.sort { $0.start > $1.start }
+        trips.sort { (start(of: $0) ?? .distantPast) > (start(of: $1) ?? .distantPast) }
+    }
+
+    // MARK: Legs
+
+    func add(_ leg: LegSummary, points: [TrackPoint]) {
+        if let data = try? JSONEncoder().encode(points) {
+            try? data.write(to: pointsURL(leg.id), options: .atomic)
+        }
+        pointsCache[leg.id] = points
+        legs.removeAll { $0.id == leg.id }
+        legs.append(leg)
+        sort()
+        save()
+    }
+
+    func points(for id: UUID) -> [TrackPoint] {
+        if let p = pointsCache[id] { return p }
+        guard let data = try? Data(contentsOf: pointsURL(id)),
+              let p = try? JSONDecoder().decode([TrackPoint].self, from: data) else { return [] }
+        pointsCache[id] = p
+        return p
+    }
+
+    func leg(_ id: UUID) -> LegSummary? { legs.first { $0.id == id } }
+
+    /// Legs not in any trip.
+    var looseLegs: [LegSummary] { legs.filter { $0.tripId == nil } }
+
+    func deleteLeg(_ id: UUID) {
+        legs.removeAll { $0.id == id }
+        pointsCache[id] = nil
+        try? FileManager.default.removeItem(at: pointsURL(id))
+        for i in trips.indices { trips[i].legIds.removeAll { $0 == id } }
+        trips.removeAll { $0.legIds.isEmpty }
+        save()
+    }
+
+    // MARK: Trips
+
+    func legs(of trip: Trip) -> [LegSummary] {
+        trip.legIds.compactMap(leg).sorted { $0.start < $1.start }
+    }
+
+    func start(of trip: Trip) -> Date? { legs(of: trip).first?.start }
+
+    /// Combines legs (and the legs of any trips among `ids`) into one trip, in time order.
+    /// A leg belongs to one trip at most: trips it leaves that end up empty are removed.
+    @discardableResult
+    func combine(_ ids: Set<UUID>, name: String? = nil) -> Trip? {
+        var legIds = Set<UUID>()
+        for id in ids {
+            if let t = trips.first(where: { $0.id == id }) { legIds.formUnion(t.legIds) }
+            if leg(id) != nil { legIds.insert(id) }
+        }
+        guard !legIds.isEmpty else { return nil }
+        let ordered = legIds.compactMap(leg).sorted { $0.start < $1.start }
+        let tripName = name.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+            ?? Self.defaultName(for: ordered)
+        let trip = Trip(id: UUID(), name: tripName, legIds: ordered.map(\.id))
+        for i in trips.indices { trips[i].legIds.removeAll { legIds.contains($0) } }
+        trips.removeAll { $0.legIds.isEmpty }
+        trips.append(trip)
+        for i in legs.indices where legIds.contains(legs[i].id) { legs[i].tripId = trip.id }
+        sort()
+        save()
+        return trip
+    }
+
+    /// Takes a leg back out of its trip (the trip goes if it was the last one).
+    func remove(_ legId: UUID, fromTrip tripId: UUID) {
+        guard let ti = trips.firstIndex(where: { $0.id == tripId }) else { return }
+        trips[ti].legIds.removeAll { $0 == legId }
+        if trips[ti].legIds.isEmpty { trips.remove(at: ti) }
+        if let li = legs.firstIndex(where: { $0.id == legId }) { legs[li].tripId = nil }
+        save()
+    }
+
+    /// Splits a trip back into loose legs (keeps the recordings).
+    func ungroup(_ tripId: UUID) {
+        trips.removeAll { $0.id == tripId }
+        for i in legs.indices where legs[i].tripId == tripId { legs[i].tripId = nil }
+        save()
+    }
+
+    func rename(_ tripId: UUID, to name: String) {
+        guard let i = trips.firstIndex(where: { $0.id == tripId }),
+              !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        trips[i].name = name
+        save()
+    }
+
+    /// The gaps between consecutive legs.
+    func gaps(in legs: [LegSummary]) -> [TripGap] {
+        guard legs.count > 1 else { return [] }
+        return zip(legs, legs.dropFirst()).map { a, b in
+            var d: Double?
+            if let p = a.last, let q = b.first {
+                d = CLLocation(latitude: p.lat, longitude: p.lon).distance(from: CLLocation(latitude: q.lat, longitude: q.lon))
+            }
+            return TripGap(from: a.end, to: b.start, distance: d)
+        }
+    }
+
+    static func defaultName(for legs: [LegSummary]) -> String {
+        guard let first = legs.first else { return "Trip" }
+        let f = DateFormatter()
+        f.dateFormat = "EEE d MMM"
+        let labels = legs.compactMap(\.mainLabel)
+        return labels.isEmpty ? "Trip on \(f.string(from: first.start))" : "\(f.string(from: first.start)): \(labels.joined(separator: ", "))"
+    }
+}
+
+// MARK: - Recorder
+
+/// Builds the current leg from fixes. SpeedTracker calls begin on Start, add on every fix,
+/// end on Stop. The leg in progress is written to disk every minute, so a crash or a
+/// force-quit keeps it (recovered on the next launch).
+final class TripRecorder {
+    let store: TripStore
+    /// Shortest leg worth keeping.
+    var minDuration: Double = 60
+    var minDistance: Double = 100
+
+    private(set) var isRecording = false
+    private(set) var points: [TrackPoint] = []
+    private(set) var spans: [ModeSpan] = []
+    private var id = UUID()
+    private var start = Date()
+    private var distance = 0.0
+    private var maxSpeed = 0.0
+    private var lastFlush = Date.distantPast
+
+    private struct Active: Codable {
+        var id: UUID
+        var start: Date
+        var points: [TrackPoint]
+        var spans: [ModeSpan]
+        var distance: Double
+        var maxSpeed: Double
+    }
+
+    init(store: TripStore) {
+        self.store = store
+        recover()
+    }
+
+    func begin(at t: Date = Date()) {
+        if isRecording { end(at: t) }
+        isRecording = true
+        id = UUID()
+        start = t
+        points = []
+        spans = []
+        distance = 0
+        maxSpeed = 0
+        lastFlush = t
+    }
+
+    /// One fix. `travel` is the Travel raw value now; `label` the vehicle or flight, if known.
+    func add(_ c: CLLocation, speed: Double, travel: String, label: String?) {
+        guard isRecording, c.horizontalAccuracy >= 0, c.horizontalAccuracy < 50 else { return }
+        let t = c.timestamp.timeIntervalSince1970
+        let p = TrackPoint(t: t, lat: c.coordinate.latitude, lon: c.coordinate.longitude, v: Float(speed))
+
+        // Spans: a new one when the way of travelling (or the vehicle) changes. Standing
+        // still ("idle") belongs to whatever you were doing.
+        if let last = spans.last {
+            let n = spans.count - 1
+            if travel == "idle" || (travel == last.travel && (label == nil || label == last.label)) {
+                spans[n].end = t
+            } else if travel == last.travel && last.label == nil {
+                // The vehicle was named partway through: the whole span is that vehicle.
+                spans[n].label = label
+                spans[n].end = t
+            } else {
+                spans[n].end = t
+                spans.append(ModeSpan(travel: travel, label: label, start: t, end: t))
+            }
+        } else {
+            spans.append(ModeSpan(travel: travel, label: label, start: t, end: t))
+        }
+
+        maxSpeed = max(maxSpeed, speed)
+        // Thin the track: a point every 2 s when moving 5 m, at least every 15 s.
+        if let q = points.last {
+            let moved = CLLocation(latitude: q.lat, longitude: q.lon).distance(from: c)
+            guard (t - q.t >= 2 && moved >= 5) || t - q.t >= 15 else { return }
+            if speed > 0.5 || moved > 20 { distance += moved }
+        }
+        points.append(p)
+        if c.timestamp.timeIntervalSince(lastFlush) >= 60 { flush(); lastFlush = c.timestamp }
+    }
+
+    /// Stop: keep the leg if it's long enough; returns it.
+    @discardableResult
+    func end(at t: Date = Date()) -> LegSummary? {
+        guard isRecording else { return nil }
+        isRecording = false
+        try? FileManager.default.removeItem(at: store.activeURL)
+        return finish(Active(id: id, start: start, points: points, spans: spans, distance: distance, maxSpeed: maxSpeed),
+                      end: points.last?.date ?? t)
+    }
+
+    private func finish(_ a: Active, end: Date) -> LegSummary? {
+        guard a.points.count >= 2,
+              end.timeIntervalSince(a.start) >= minDuration || a.distance >= minDistance else { return nil }
+        let leg = LegSummary(id: a.id, start: a.points.first?.date ?? a.start, end: end,
+                             distance: a.distance, maxSpeed: a.maxSpeed,
+                             spans: Self.tidy(a.spans), tripId: nil,
+                             first: a.points.first, last: a.points.last)
+        store.add(leg, points: a.points)
+        return leg
+    }
+
+    private func flush() {
+        let a = Active(id: id, start: start, points: points, spans: spans, distance: distance, maxSpeed: maxSpeed)
+        if let data = try? JSONEncoder().encode(a) { try? data.write(to: store.activeURL, options: .atomic) }
+    }
+
+    /// A leg left behind by a crash or force-quit becomes a normal leg.
+    private func recover() {
+        guard let data = try? Data(contentsOf: store.activeURL),
+              let a = try? JSONDecoder().decode(Active.self, from: data) else { return }
+        try? FileManager.default.removeItem(at: store.activeURL)
+        _ = finish(a, end: a.points.last?.date ?? a.start)
+    }
+
+    /// Smooths flicker: standing still and spans under 45 s are folded into a neighbour (the
+    /// one before, or the one after for the first), then neighbours that match are joined.
+    static func tidy(_ input: [ModeSpan]) -> [ModeSpan] {
+        var s = input
+        // Standing still joins what came before it (or after, at the start of a leg).
+        if s.contains(where: { $0.travel != "idle" }) {
+            var i = 0
+            while i < s.count {
+                guard s[i].travel == "idle" else { i += 1; continue }
+                if i > 0 { s[i - 1].end = s[i].end } else { s[1].start = s[0].start }
+                s.remove(at: i)
+            }
+        }
+        var changed = true
+        while changed && s.count > 1 {
+            changed = false
+            if let i = s.indices.filter({ s[$0].duration < 45 }).min(by: { s[$0].duration < s[$1].duration }) {
+                if i > 0 {
+                    s[i - 1].end = s[i].end
+                } else {
+                    s[1].start = s[0].start
+                }
+                s.remove(at: i)
+                changed = true
+            }
+        }
+        var out: [ModeSpan] = []
+        for span in s {
+            if var last = out.last, last.travel == span.travel, last.label == span.label || span.label == nil || last.label == nil {
+                last.end = span.end
+                last.label = last.label ?? span.label
+                out[out.count - 1] = last
+            } else {
+                out.append(span)
+            }
+        }
+        return out
+    }
+}

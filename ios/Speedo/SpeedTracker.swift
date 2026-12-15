@@ -83,6 +83,20 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     let transit = TransitFinder()
     /// Walking (and cycling, driving) from the motion chip, and steps on foot.
     let walk = WalkTracker()
+    /// Recorded legs and trips, and the recorder for the leg in progress.
+    let trips: TripStore
+    let recorder: TripRecorder
+    /// The Trips screen's "Record trips" switch.
+    private var recordTrips: Bool { UserDefaults.standard.object(forKey: "recordTrips") as? Bool ?? true }
+
+    /// The vehicle or flight right now, for the recording.
+    private var tripLabel: String? {
+        if proEnabled, let f = flights.flight {
+            return [f.flightNumber, f.route].compactMap { $0 }.joined(separator: " · ")
+        }
+        if proEnabled, transit.state == .found, let trip = transit.trip { return "\(trip.title) → \(trip.direction)" }
+        return nil
+    }
     /// Trip distance when the current walk started.
     private(set) var walkStartDistance: Double?
     private var cancellables = Set<AnyCancellable>()
@@ -135,6 +149,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     override init() {
         unit = SpeedUnit(rawValue: UserDefaults.standard.string(forKey: "unit") ?? "") ?? .mph
         accelMode = AccelMode(rawValue: UserDefaults.standard.string(forKey: "accelMode") ?? "") ?? .liveG
+        let store = TripStore()
+        trips = store
+        recorder = TripRecorder(store: store) // also recovers a leg cut short by a crash
         super.init()
         launchTimer.setTarget(unit.launchTarget)
         manager.delegate = self
@@ -246,6 +263,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         transit.reset()
         walk.stop()
         walkStartDistance = nil
+        recorder.end()
         endAllActivities()
     }
 
@@ -267,6 +285,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         manager.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
         walk.start()
+        if recordTrips { recorder.begin() }
         isRunning = true
         status = .searching
         message = nil
@@ -359,6 +378,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         if let v = s, v < 0.3 { s = 0 } // squelch jitter when parked
         speed = s
         walk.feed(speed: s ?? 0, at: c.timestamp)
+        if recorder.isRecording { recorder.add(c, speed: s ?? 0, travel: travel.rawValue, label: tripLabel) }
         if walk.activity == .foot {
             if walkStartDistance == nil { walkStartDistance = distance }
         } else {

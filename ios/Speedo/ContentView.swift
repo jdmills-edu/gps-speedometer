@@ -7,6 +7,8 @@ struct ContentView: View {
     @EnvironmentObject private var transit: TransitFinder
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var showPaywall = false
+    @State private var showTrips = false
+    @AppStorage("recordTrips") private var recordTrips = true
     /// Speed display size: automatic, or pinned large or compact by tapping the number.
     @AppStorage("speedSize") private var speedSizeRaw = SpeedSize.auto.rawValue
 
@@ -63,6 +65,11 @@ struct ContentView: View {
         .background(TravelBackground(travel: t.travel))
         .sheet(isPresented: $showPaywall) {
             PaywallView().environmentObject(store)
+        }
+        .sheet(isPresented: $showTrips) {
+            TripsView()
+                .environmentObject(t)
+                .environmentObject(t.trips)
         }
     }
 
@@ -156,6 +163,14 @@ struct ContentView: View {
                     .id(t.travel)
             }
             Spacer()
+            Button { showTrips = true } label: {
+                // Red while this leg is being recorded.
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(t.isRunning && recordTrips ? Color.speedoRed : Color.secondary)
+                    .frame(width: 32, height: 28)
+            }
+            .accessibilityLabel(t.isRunning && recordTrips ? "Trips (recording)" : "Trips")
             Circle().fill(t.status.color).frame(width: 10, height: 10)
             Text(t.status.label).font(.subheadline).foregroundStyle(.secondary)
         }
