@@ -378,6 +378,41 @@ struct LandmarkLine: View {
     }
 }
 
+/// The flight you're on (Pro): replaces the trip stats in the air.
+struct FlightLine: View {
+    let model: IslandModel
+
+    var body: some View {
+        if let label = model.s.flightLabel {
+            VStack(spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "airplane")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(IslandColor.gold)
+                    Text(label).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if !model.s.flightRemaining.isEmpty {
+                        Text(model.s.flightRemaining).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                if model.s.flightProgress >= 0 {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.18))
+                            Capsule().fill(IslandColor.gold)
+                                .frame(width: geo.size.width * CGFloat(model.s.flightProgress) / 100)
+                        }
+                    }
+                    .frame(height: 3)
+                }
+            }
+            .font(.system(size: 13, design: .rounded))
+            .foregroundStyle(.white.opacity(0.9))
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 // MARK: Island regions
 
 struct IslandCompactLeading: View {
@@ -462,7 +497,13 @@ struct IslandExpandedBottom: View {
     var body: some View {
         VStack(spacing: 8) {
             SpeedBar(model: model)
-            if model.live { TripStats(model: model) } else { FixWarning(model: model) }
+            if !model.live {
+                FixWarning(model: model)
+            } else if model.s.flightLabel != nil {
+                FlightLine(model: model)
+            } else {
+                TripStats(model: model)
+            }
             LandmarkLine(model: model)
         }
         .padding(.horizontal, 6)
@@ -483,7 +524,13 @@ struct LockScreenBanner: View {
                 AccelReadout(model: model, big: true)
             }
             SpeedBar(model: model, height: 7)
-            if model.live { TripStats(model: model) } else { FixWarning(model: model) }
+            if !model.live {
+                FixWarning(model: model)
+            } else if model.s.flightLabel != nil {
+                FlightLine(model: model)
+            } else {
+                TripStats(model: model)
+            }
             LandmarkLine(model: model)
         }
         .foregroundStyle(.white)

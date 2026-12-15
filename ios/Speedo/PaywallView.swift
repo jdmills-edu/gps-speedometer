@@ -28,6 +28,8 @@ struct PaywallView: View {
                             detail: "Your trip keeps counting when you leave the app.")
                     Feature(icon: "chart.bar.fill", title: "Trip stats",
                             detail: "Max speed, moving average and distance.")
+                    Feature(icon: "airplane", title: "Your flight, identified",
+                            detail: "On board with Wi-Fi: flight number, aircraft, route and time to landing.")
                     Feature(icon: "binoculars.fill", title: "Landmarks ahead",
                             detail: "What's coming up on your left and right, read out as you pass. In flight: mountains, lakes, rivers and cities from the window, offline.")
                 }

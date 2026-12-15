@@ -31,7 +31,7 @@ struct SpeedLiveActivity: Widget {
 
 private extension IslandState {
     static func preview(speed: Int, level: Int, g: Int, phase: LaunchPhase = .off,
-                        landmark: Bool = false) -> IslandState {
+                        landmark: Bool = false, flight: Bool = false) -> IslandState {
         var s = IslandState(speedText: "\(speed)", maxText: "71", distanceText: "12.34", unit: "mph",
                     distanceUnit: "mi", goodFix: true, speedLevel: level, maxLevel: 14,
                     gLevel: g, hasG: true, tripStart: .now.addingTimeInterval(-1395),
@@ -41,6 +41,11 @@ private extension IslandState {
             s.poiName = "Ely Cathedral"
             s.poiDetail = "1.2 mi right · 40 s"
             s.poiTurn = 3
+        }
+        if flight {
+            s.flightLabel = "AA 1234 · DFW → LAX"
+            s.flightRemaining = "1 h 12 min"
+            s.flightProgress = 58
         }
         return s
     }
@@ -53,6 +58,7 @@ private extension IslandState {
     IslandState.preview(speed: 64, level: 13, g: 0, landmark: true)
     IslandState.preview(speed: 52, level: 10, g: -11)
     IslandState.preview(speed: 60, level: 12, g: 4, phase: .done)
+    IslandState.preview(speed: 512, level: 20, g: 0, landmark: true, flight: true)
 }
 
 #Preview("Compact", as: .dynamicIsland(.compact), using: SpeedActivityAttributes()) {

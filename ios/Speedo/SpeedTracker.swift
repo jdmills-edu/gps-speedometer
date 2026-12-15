@@ -63,7 +63,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// Set by the app from Store.hasPro; takes effect immediately, even mid-trip.
     var proEnabled = false {
         didSet {
-            if !proEnabled { landmarks.clear() }
+            if !proEnabled { landmarks.clear(); flights.reset() }
             guard proEnabled != oldValue, isRunning else { return }
             manager.allowsBackgroundLocationUpdates = proEnabled
             if proEnabled { startLiveActivity() } else { endAllActivities() }
@@ -72,6 +72,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     /// Landmarks ahead (Pro). Its own ObservableObject so the list can redraw on its own.
     let landmarks = LandmarkTracker()
+    /// Which flight you're on, from ADS-B (Pro).
+    let flights = FlightFinder()
 
     private let manager = CLLocationManager()
     private var last: CLLocation?
@@ -156,6 +158,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         gMeter.drop()
         launchTimer.stop()
         landmarks.clear()
+        flights.reset()
         endAllActivities()
     }
 
@@ -254,7 +257,11 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         source = src
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
         status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
-        if proEnabled, good { landmarks.update(location: c, course: course, speed: s ?? 0, unit: unit) }
+        if proEnabled, good {
+            landmarks.update(location: c, course: course, speed: s ?? 0, unit: unit)
+            flights.update(location: c, speed: s ?? 0, course: course,
+                           forceFlight: landmarks.enabled && landmarks.modeSetting == .flight)
+        }
     }
 
     // MARK: Live Activity
@@ -276,6 +283,13 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             state.poiName = next.landmark.title
             state.poiDetail = next.detail(unit: unit)
             state.poiTurn = Int((next.bearing / 15).rounded())
+        }
+        if proEnabled, let f = flights.flight {
+            state.flightLabel = [f.flightNumber, f.route].compactMap { $0 }.joined(separator: " · ")
+            if let p = flights.progress {
+                state.flightRemaining = p.remainingTimeText ?? ""
+                state.flightProgress = Int((p.fraction * 100).rounded())
+            }
         }
         // The island shows the 0–60 timer only when the app's panel is on 0–60.
         guard accelMode == .launch else { return state }

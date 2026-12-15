@@ -119,6 +119,7 @@ SIMCTL_CHILD_SPEEDO_DEMO=1 SIMCTL_CHILD_SPEEDO_ACCEL=t xcrun simctl launch boote
 | | Background tracking (keeps counting outside the app) |
 | | Trip stats: max, average, distance |
 | | Landmarks ahead, with spoken alerts |
+| | Flight identification (ADS-B) |
 
 `Speedo/Store.swift` handles it with StoreKit 2; `Speedo/PaywallView.swift` is the sheet.
 No server and no subscription: the trial is a free in-app purchase whose purchase date
@@ -215,6 +216,38 @@ sources, so ranges stand in for them.
   manifest already says this.
 - If App Review asks about the audio background mode: it's for spoken landmark
   alerts while the app runs in the background for location.
+
+## Flight identification (Pro)
+
+`Speedo/FlightFinder.swift` and `Speedo/FlightViews.swift`. In the air (the same rule as
+flight mode) and online (the plane's Wi-Fi), it works out which aircraft you're on:
+
+1. Every 45 s it asks [adsb.lol](https://adsb.lol) for aircraft within 30 nautical miles
+   of your position, rounded to 0.1° (about 11 km) before it's sent.
+2. On the phone, each aircraft's reported position is moved forward to the time of
+   your GPS fix, then compared on position, GPS altitude, ground speed and track.
+   The best must be clearly better than the runner-up, and win twice in a row.
+3. Then: airline and flight number from the callsign (`Airlines.json`, OpenFlights),
+   type and registration from the feed, origin and destination from adsb.lol's route
+   database, a photo from Planespotters.net, and progress and arrival time (local to
+   the destination) from `Airports.json` and your ground speed. It re-checks every 5 minutes.
+
+In the app, the flight card takes the g-meter's place while flying; tap it for details
+and **Not my flight**. In the Dynamic Island and on the Lock Screen, a flight line
+(flight, route, time to go, progress bar) replaces the trip stats.
+
+Not included: scheduled and actual times, gates and delays. Those need a paid service
+(FlightAware AeroAPI, AeroDataBox, AviationStack). Routes are crowd-sourced and can be
+wrong; the details sheet says so when adsb.lol hasn't confirmed one for this position.
+Without a connection the card says so, and landmarks carry on offline.
+
+Licences: adsb.lol data is ODbL (credited in the details sheet); OpenFlights airlines
+ODbL; airportsdata MIT; Planespotters photos need the photographer credit and link, which
+the sheet shows. OpenSky Network and airplanes.live are free but non-commercial only, so
+they aren't used. `scripts/build-flightdata.py` rebuilds the two tables.
+
+**App Privacy:** the coarse location already declared covers this (rounded positions to
+adsb.lol); Planespotters only receives the aircraft's ICAO address.
 
 ## App icon
 

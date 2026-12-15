@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var t: SpeedTracker
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var flights: FlightFinder
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var showPaywall = false
 
@@ -17,7 +18,7 @@ struct ContentView: View {
                     HStack(spacing: 12) {
                         speedPanel
                         VStack(spacing: 8) {
-                            AccelPanel()
+                            accelOrFlight
                             AheadPanel(rows: 1, hasPro: store.hasPro) { showPaywall = true }
                             stats
                             Spacer(minLength: 0)
@@ -32,7 +33,7 @@ struct ContentView: View {
                 VStack(spacing: 10) {
                     header
                     speedPanel
-                    AccelPanel()
+                    accelOrFlight
                     AheadPanel(rows: 2, hasPro: store.hasPro) { showPaywall = true }
                     stats
                     controls
@@ -46,6 +47,15 @@ struct ContentView: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .sheet(isPresented: $showPaywall) {
             PaywallView().environmentObject(store)
+        }
+    }
+
+    /// In the air the flight card replaces the g-meter.
+    @ViewBuilder private var accelOrFlight: some View {
+        if store.hasPro && flights.state != .off {
+            FlightCard()
+        } else {
+            AccelPanel()
         }
     }
 
@@ -447,5 +457,6 @@ private struct Panel: View {
     ContentView()
         .environmentObject(SpeedTracker())
         .environmentObject(SpeedTracker().landmarks)
+        .environmentObject(SpeedTracker().flights)
         .environmentObject(Store())
 }

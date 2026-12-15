@@ -35,6 +35,11 @@ struct SpeedActivityAttributes: ActivityAttributes {
         var poiName: String?
         var poiDetail: String = ""   // "1.2 km right · 40 s"
         var poiTurn: Int = 0         // direction from your heading, in 15° steps, + = right
+
+        /// The flight you're on (Pro), nil when not identified.
+        var flightLabel: String?         // "AA 1234 · DFW → LAX"
+        var flightRemaining: String = ""  // "1 h 12 min"
+        var flightProgress: Int = -1      // 0...100, -1 when the route is unknown
     }
 }
 
