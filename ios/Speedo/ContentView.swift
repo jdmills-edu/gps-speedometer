@@ -159,6 +159,10 @@ struct ContentView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(.regularMaterial, in: Capsule())
+                    // First claim on the width: HStack otherwise splits it evenly and the chip
+                    // wraps ("Dri-ving") on an SE once the REC badge is showing.
+                    .lineLimit(1)
+                    .layoutPriority(1)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     .id(t.travel)
             }
@@ -174,6 +178,8 @@ struct ContentView: View {
             }
             Circle().fill(t.status.color).frame(width: 10, height: 10)
             Text(t.status.label).font(.subheadline).foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
     }
 
