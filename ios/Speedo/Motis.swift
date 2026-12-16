@@ -99,7 +99,8 @@ enum Motis {
                            direction: headsign ?? stopovers.last!.stop.name,
                            agency: leg["agencyName"] as? String,
                            stopovers: stopovers,
-                           shape: shape)
+                           shape: shape,
+                           number: (leg["tripShortName"] as? String).flatMap { $0.isEmpty ? nil : $0 })
     }
 
     /// Departures and arrivals at a stop around a time.

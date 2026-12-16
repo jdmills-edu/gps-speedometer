@@ -114,6 +114,7 @@ struct TransitDetailView: View {
                     } footer: {
                         Text("Matched by comparing your GPS with where each vehicle nearby should be, from live timetables. "
                              + (trip.agency.map { "Operator: \($0). " } ?? "")
+                             + (transit.dbLive ? "Live times and platforms: Deutsche Bahn. " : "")
                              + "Data: Transitous (transitous.org), from operators' open data. Times are live where the operator publishes them; delays in minutes. "
                              + "Times marked ~ are Lancetta's estimate from where the train really is, when it's later (or earlier) than the live data says.")
                     }

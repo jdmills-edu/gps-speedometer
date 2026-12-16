@@ -429,6 +429,26 @@ rounded to 0.01° (about 1 km) before they're sent, and matching happens on the 
 follow a trip, the app fetches it by id, so the server can tell which trip you're
 following.
 
+## Deutsche Bahn live data
+
+For German trains the app also asks Deutsche Bahn's **Timetables** API (DB API Marketplace,
+developers.deutschebahn.com; free plan, 60 calls a minute) for the stop before, the next
+four and yours: changed times, platform changes and cancellations, as on the departure
+boards. The train is matched by its number (Transitous's `tripShortName`, "019453" → 19453),
+the station by name, accepting only a station whose plan has that train ("Lorch" is
+also on the Rhine). DB's times replace the feed's, the GPS delay estimate works on top of
+them, and the trip sheet says "Live times and platforms: Deutsche Bahn". Checked every
+minute; changes cached 45 s, plans 30 min, stations for the session.
+
+Keys: create an application on the DB API Marketplace, subscribe it to Timetables, and put
+its Client ID and API key in `ios/Config/Secrets.xcconfig` (git-ignored):
+
+    DB_CLIENT_ID = ...
+    DB_API_KEY = ...
+
+They reach the app as the Info.plist keys DBClientId and DBApiKey. Without them, nothing
+changes. DB's API terms apply; check them before a commercial release, as with Transitous.
+
 ## Apple Watch
 
 `LancettaWatch` is a watchOS 10 companion app, embedded in the iPhone app (it installs with

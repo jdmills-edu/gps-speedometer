@@ -9,3 +9,12 @@
 
 DEVELOPMENT_TEAM =
 BUNDLE_ID_PREFIX = com.example
+
+// Deutsche Bahn live data for German trains (DBTimetables.swift): a free DB API
+// Marketplace application subscribed to "Timetables". Put the two values in
+// Config/Secrets.xcconfig (git-ignored), not here:
+//   DB_CLIENT_ID = ...
+//   DB_API_KEY = ...
+DB_CLIENT_ID =
+DB_API_KEY =
+#include? "Secrets.xcconfig"

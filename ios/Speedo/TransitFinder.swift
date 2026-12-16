@@ -74,6 +74,8 @@ struct TransitTrip: Equatable {
     let agency: String?
     let stopovers: [Stopover]
     let shape: [CLLocationCoordinate2D]
+    /// The operator's train number ("019453"), for Deutsche Bahn's live data.
+    var number: String? = nil
 
     static func == (a: TransitTrip, b: TransitTrip) -> Bool {
         a.id == b.id && a.line == b.line && a.stopovers == b.stopovers
@@ -132,6 +134,14 @@ final class TransitFinder: ObservableObject {
     /// measured from where your GPS puts you along the route. Regional feeds often lag or
     /// have no live data at all; this is the delay as it happens.
     @Published private(set) var lag: TimeInterval?
+    /// Deutsche Bahn's live times for stops of this trip, by stop id (German trains, when
+    /// the app has DB API keys).
+    private var dbTimes: [String: DBTimetables.Times] = [:]
+    @Published private(set) var dbLive = false
+    private var lastDB = Date.distantPast
+    private var dbBusy = false
+    /// The feed with DB's times laid over it: what following and the views work from.
+    private var known: TransitTrip? { feed.map(Self.merge(dbTimes)) }
     private var publishedLag: TimeInterval = 0
     /// Index into trip.stopovers of the next stop; nil after the last.
     @Published private(set) var nextIndex: Int?
@@ -211,6 +221,9 @@ final class TransitFinder: ObservableObject {
         state = .off
         feed = nil
         lag = nil
+        dbTimes = [:]
+        dbLive = false
+        lastDB = .distantPast
         guess = nil
         guessId = nil
         nextIndex = nil
@@ -518,7 +531,7 @@ final class TransitFinder: ObservableObject {
 
     /// Where you are along the trip, on the phone; every 5 s.
     private func follow(_ fix: TransitMatcher.Fix, stopped: TimeInterval) {
-        guard let trip = feed, fix.time.timeIntervalSince(lastTrack) >= 5 else { return }
+        guard let trip = known, fix.time.timeIntervalSince(lastTrack) >= 5 else { return }
         lastTrack = fix.time
         let frame = LocalFrame(fix.coordinate)
         // Without a shape from the feed, stop to stop.
@@ -594,6 +607,7 @@ final class TransitFinder: ObservableObject {
             return
         }
         if Date().timeIntervalSince(lastRefresh) > 60 { refresh() }
+        if Date().timeIntervalSince(lastDB) > 60 { refreshDB() }
     }
 
     /// Between stops: compare when the feed says the train passes here with now. Standing
@@ -615,7 +629,7 @@ final class TransitFinder: ObservableObject {
 
     /// The feed's trip with the stops still ahead moved by the measured lag (a minute or more).
     private func publishTrip() {
-        guard let f = feed else {
+        guard let f = known else {
             if trip != nil { trip = nil }
             publishedLag = 0
             return
@@ -629,7 +643,7 @@ final class TransitFinder: ObservableObject {
         let ahead = nextIndex ?? f.stopovers.count
         let stops = f.stopovers.enumerated().map { i, s in i >= ahead && !s.cancelled ? s.shifted(by: l) : s }
         trip = TransitTrip(id: f.id, line: f.line, mode: f.mode, direction: f.direction, agency: f.agency,
-                           stopovers: stops, shape: f.shape)
+                           stopovers: stops, shape: f.shape, number: f.number)
     }
 
     /// Remind once, when your stop is the next one or under 3 minutes (or 1.5 km) away.
@@ -703,6 +717,57 @@ final class TransitFinder: ObservableObject {
                     self.recheckAt = fix.time.addingTimeInterval(40)
                 }
             }
+        }
+    }
+
+    // MARK: Deutsche Bahn
+
+    /// A German train with a number: DB's times for the last stop, the next four and yours.
+    private func refreshDB() {
+        lastDB = Date()
+        guard DBTimetables.enabled, !dbBusy, let f = feed, let number = f.number, !number.isEmpty,
+              !RailTrack.roadModes.contains(f.mode), f.id.contains("de-DELFI") || f.stopovers.contains(where: { $0.stop.id.contains("de:") })
+        else { return }
+        let n = nextIndex ?? 0
+        var idx = Array(max(0, n - 1)..<min(f.stopovers.count, n + 4))
+        if let d = destination, !idx.contains(d) { idx.append(d) }
+        let stops = idx.map { f.stopovers[$0] }.filter { !$0.stop.id.isEmpty }
+        let tripId = f.id
+        dbBusy = true
+        Task {
+            var got: [String: DBTimetables.Times] = [:]
+            for s in stops {
+                guard let t = s.time else { continue }
+                if let times = await DBTimetables.times(train: number, at: s.stop.name, around: t) { got[s.stop.id] = times }
+            }
+            let result = got
+            await MainActor.run {
+                self.dbBusy = false
+                guard self.feed?.id == tripId else { return }
+                self.dbTimes.merge(result) { _, new in new }
+                self.dbLive = !self.dbTimes.isEmpty
+                if !result.isEmpty { self.publishTrip() }
+            }
+        }
+    }
+
+    /// DB's times and platforms over the feed's, stop by stop.
+    static func merge(_ db: [String: DBTimetables.Times]) -> (TransitTrip) -> TransitTrip {
+        { f in
+            guard !db.isEmpty else { return f }
+            return TransitTrip(id: f.id, line: f.line, mode: f.mode, direction: f.direction, agency: f.agency,
+                            stopovers: f.stopovers.map { s in
+                                guard let d = db[s.stop.id] else { return s }
+                                let arr = d.arrival ?? s.arrival, dep = d.departure ?? s.departure
+                                let delay: Int? = {
+                                    if let a = d.arrival, let p = d.plannedArrival { return Int(a.timeIntervalSince(p)) }
+                                    if let a = d.departure, let p = d.plannedDeparture { return Int(a.timeIntervalSince(p)) }
+                                    return s.delay
+                                }()
+                                return Stopover(stop: s.stop, arrival: arr, departure: dep, delay: delay,
+                                                platform: d.platform ?? s.platform, cancelled: d.cancelled || s.cancelled)
+                            },
+                            shape: f.shape, number: f.number)
         }
     }
 
