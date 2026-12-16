@@ -169,6 +169,21 @@ final class TransitFinder: ObservableObject {
     // Changing vehicles (see `follow` and `recheck`).
     private var againstSince: Date?
     private var offTimetableSince: Date?
+    /// You said which vehicle this is (picked it, or answered Yes): only clear evidence
+    /// drops it. Being off the timetable doesn't (a late train is still your train), and
+    /// it takes longer off the route or going the other way.
+    private(set) var pinned = false
+    /// Why the last train was let go ("Lost MEX13: off its route for 3 min"), shown by the
+    /// pick button until you pick again.
+    @Published private(set) var lastDrop: String?
+    /// A pick whose trip couldn't be fetched (no signal): tried again on the next fixes.
+    private var pendingPick: String?
+    private var nextRetry = Date.distantPast
+
+    private func drop(_ reason: String) {
+        if let trip { lastDrop = "Lost \(trip.title): \(reason)" }
+        reset()
+    }
     private var recheckAt: Date?
     private var lastRecheck: (segments: [Motis.Segment], fix: TransitMatcher.Fix)?
     /// Other ids for the trip being followed (an unnamed live duplicate it was resolved from).
@@ -190,6 +205,8 @@ final class TransitFinder: ObservableObject {
         stopChecked = false
         againstSince = nil
         offTimetableSince = nil
+        pinned = false
+        pendingPick = nil
         recheckAt = nil
         lastRecheck = nil
         aliases = []
@@ -219,6 +236,7 @@ final class TransitFinder: ObservableObject {
     /// "Yes, that's it": the rider confirms the guess, so follow it now.
     func confirmGuess() {
         guard state == .checking, let id = guessId else { return }
+        pinned = true
         confirm(id)
     }
 
@@ -306,6 +324,8 @@ final class TransitFinder: ObservableObject {
     func choose(_ id: String) {
         rejected.remove(id)
         reset()
+        lastDrop = nil
+        pinned = true
         confirm(id)
     }
 
@@ -334,12 +354,16 @@ final class TransitFinder: ObservableObject {
         let fix = TransitMatcher.Fix(coordinate: location.coordinate, time: t, course: course,
                                      speed: speed, accuracy: max(location.horizontalAccuracy, 5))
         if onFoot { rail.clear() } else { rail.observe(fix) }
+        if let id = pendingPick, state != .found, !busy, t >= nextRetry {
+            nextRetry = t.addingTimeInterval(10)
+            confirm(id)
+        }
         if rail.onRails != onRails { onRails = rail.onRails }
 
         if state == .found {
-            if stopped > 600 { reset(); return } // ten minutes still: you've got off
+            if stopped > 600 { drop("still for 10 min"); return } // you've got off
             follow(fix, stopped: stopped)
-            if state == .found, let r = recheckAt, t >= r, speed > 3, !busy {
+            if state == .found, !pinned, let r = recheckAt, t >= r, speed > 3, !busy {
                 recheckAt = nil
                 recheck(fix)
             }
@@ -440,9 +464,11 @@ final class TransitFinder: ObservableObject {
                 self.busy = false
                 guard let found = result else {
                     self.nextPoll = .distantPast // try again on the next fix
+                    if self.pinned { self.pendingPick = id }
                     return
                 }
                 self.trip = found
+                self.pendingPick = nil
                 self.guess = nil
                 self.guessId = nil
                 self.guessCache = [:]
@@ -483,12 +509,14 @@ final class TransitFinder: ObservableObject {
         let line = LocalLine(shape, frame: frame)
         let me = line.project(.zero)
 
-        // Off its route for a minute and a half while moving: you've changed.
+        // Off its route for a minute and a half while moving: you've changed. (Picked by
+        // hand: over a kilometre off, for three minutes, with a sharp fix.)
         let straight = shape.count <= trip.stopovers.count + 1
-        if me.offset > (straight ? 800 : 300) && fix.speed > 3 {
+        let offLimit: Double = pinned ? (straight ? 1500 : 1000) : (straight ? 800 : 300)
+        if me.offset > offLimit && fix.speed > 3 && (!pinned || fix.accuracy <= 50) {
             offRouteSince = offRouteSince ?? fix.time
-            if fix.time.timeIntervalSince(offRouteSince!) > 90 {
-                reset()
+            if fix.time.timeIntervalSince(offRouteSince!) > (pinned ? 180 : 90) {
+                drop("off its route")
                 return
             }
         } else {
@@ -501,8 +529,8 @@ final class TransitFinder: ObservableObject {
             if d > 180 { d = 360 - d }
             if d > (straight ? 135 : 120) {
                 againstSince = againstSince ?? fix.time
-                if fix.time.timeIntervalSince(againstSince!) > 45 {
-                    reset()
+                if fix.time.timeIntervalSince(againstSince!) > (pinned ? 120 : 45) {
+                    drop("going the other way")
                     return
                 }
             } else if d < 90 {
@@ -514,13 +542,13 @@ final class TransitFinder: ObservableObject {
 
         // Between two stops, more than 5 minutes (8 without live data) from when this trip
         // should be here, for a minute: a different vehicle on the same tracks.
-        if fix.speed > 3, offRouteSince == nil,
+        if !pinned, fix.speed > 3, offRouteSince == nil,
            let due = Self.due(at: me.along, now: fix.time, stopovers: trip.stopovers, alongs: alongs) {
             let live = trip.stopovers.contains { $0.delay != nil }
             if abs(fix.time.timeIntervalSince(due)) > (live ? 300 : 480) {
                 offTimetableSince = offTimetableSince ?? fix.time
                 if fix.time.timeIntervalSince(offTimetableSince!) > 60 {
-                    reset()
+                    drop("too far off its timetable")
                     return
                 }
             } else {
@@ -544,7 +572,7 @@ final class TransitFinder: ObservableObject {
 
         // At the end of the line.
         if nextIndex == nil && stopped > 120 {
-            reset()
+            drop("end of the line")
             return
         }
         if Date().timeIntervalSince(lastRefresh) > 120 { refresh() }

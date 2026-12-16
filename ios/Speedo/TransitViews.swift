@@ -269,6 +269,15 @@ struct PickTransitButton: View {
     @State private var picking = false
 
     var body: some View {
+        VStack(spacing: 2) {
+            button
+            if let why = transit.lastDrop {
+                Text(why).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    private var button: some View {
         Button { picking = true } label: {
             Label(transit.onRails ? "On a train · Pick which one" : "On a train, tram or bus? Pick it",
                   systemImage: transit.onRails ? "train.side.front.car" : "tram.fill")
