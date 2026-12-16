@@ -239,7 +239,8 @@ vehicle, time of day, distance so far and a progress bar coloured by mode. The t
 into 20 s but every mode run gets at least 8% of it (`TripTimeline.clock`), so a 6-minute train
 ride between long walks doesn't flash by; gaps between legs are skipped. The last 2 s hold on
 the finished route. It renders off the main thread with a progress bar, then plays in the sheet
-with a share button.
+with a share button. It's shared as `video.mp4` with an empty title, so the trip's name isn't added to a
+message, and the preview is the finished route.
 
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 

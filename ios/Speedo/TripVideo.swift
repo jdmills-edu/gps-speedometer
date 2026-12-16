@@ -41,8 +41,11 @@ enum TripVideo {
 
     private static func encode(_ tl: TripTimeline, pts: [CGPoint], base: UIImage, mapRect: CGRect, options o: Options,
                                progress: @escaping @Sendable @MainActor (Double) -> Void) async throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(TripVideo.fileName(o.title, tl.samples.first!.date))
+        var url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Lancetta-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        // A plain name: the trip's title stays out of whatever the video is shared to.
+        url = url.appendingPathComponent("video.mp4")
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -89,14 +92,6 @@ enum TripVideo {
         guard writer.status == .completed else { throw Failure.writer(writer.error?.localizedDescription ?? "finish") }
         await progress(1)
         return url
-    }
-
-    static func fileName(_ title: String, _ start: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        let safe = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: "-")
-        return "Lancetta \(f.string(from: start)) \(safe).mp4"
     }
 
     /// A dark map snapshot framing the route inside `routeArea` of a `size` frame.
@@ -524,6 +519,7 @@ struct TripVideoSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var progress = 0.0
     @State private var url: URL?
+    @State private var thumbnail: UIImage?
     @State private var failed: String?
 
     var body: some View {
@@ -533,7 +529,9 @@ struct TripVideoSheet: View {
                     VideoPlayer(player: AVPlayer(url: url))
                         .aspectRatio(9 / 16, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
-                    ShareLink(item: url) {
+                    // Empty title, like the picture: just the video, no text added to the message.
+                    ShareLink(item: TripVideoFile(url: url),
+                              preview: SharePreview("", image: Image(uiImage: thumbnail ?? UIImage()))) {
                         Label("Share video", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
@@ -567,10 +565,27 @@ struct TripVideoSheet: View {
             do {
                 url = try await TripVideo.render(timeline: timeline,
                                                  options: .init(unit: unit, title: title)) { progress = $0 }
+                if let url {
+                    // The finished route, for the share sheet's preview.
+                    let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                    gen.appliesPreferredTrackTransform = true
+                    if let cg = try? await gen.image(at: CMTime(seconds: 21, preferredTimescale: 30)).image {
+                        thumbnail = UIImage(cgImage: cg)
+                    }
+                }
             } catch is CancellationError {
             } catch {
                 failed = "\(error)"
             }
         }
+    }
+}
+
+/// The rendered video for the share sheet, under a plain file name.
+struct TripVideoFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .mpeg4Movie) { SentTransferredFile($0.url) }
     }
 }
