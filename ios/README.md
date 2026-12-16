@@ -213,6 +213,17 @@ Live, an unconfirmed transit guess only sets the mode after 6 m/s in the last 2 
 not on foot (no matching at all on foot), and the motion chip's "cycling" needs 4 m/s in the
 last 90 s or 2.5 m/s now.
 
+**Export.** The share button on a trip or leg → **Export JSON** writes
+`Lancetta <date> <name>.json` (format `lancetta.trip`, version 1, `TripExport` in
+`Recording.swift`):
+- the summary: distance, recorded and door-to-door time, top speed;
+- time per mode;
+- the gaps between legs;
+- per leg, its segments (mode, vehicle, times, `corrected` if set by hand) and every
+  recorded point (`t`, `lat`, `lon`, `speed_mps`, `mode`).
+
+Times are ISO 8601 UTC, with `time_zone` for local display; distances in m, speeds in m/s.
+
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 
 ### Travel modes: theme, gauge and panels

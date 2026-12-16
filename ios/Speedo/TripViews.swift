@@ -1,6 +1,7 @@
 import Combine
 import MapKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension Travel {
     /// Route colour on the replay map.
@@ -204,6 +205,27 @@ private struct Frame {
     var label: String?
 }
 
+/// The JSON export (TripExport), written only when the share sheet asks for it.
+struct TripJSONFile: Transferable {
+    let store: TripStore
+    let legIds: [UUID]
+    let name: String?
+
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        return "Lancetta \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) { f in
+            guard let url = f.store.exportFile(legIds: f.legIds, name: f.name, app: appVersion) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return SentTransferredFile(url)
+        }
+    }
+}
+
 /// A leg or a trip on the map, coloured by mode, with gaps dashed, and a replay.
 struct TripDetailView: View {
     let tripId: UUID?
@@ -265,6 +287,20 @@ struct TripDetailView: View {
         }
         .navigationTitle(trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ShareLink(item: TripJSONFile(store: store, legIds: legs.map(\.id), name: trip?.name),
+                              preview: SharePreview("\(trip?.name ?? "Recording").json", image: Image(systemName: "doc.text"))) {
+                        Label("Export JSON", systemImage: "curlybraces")
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Export")
+                .disabled(legs.isEmpty)
+            }
+        }
         .onAppear {
             for leg in legs { store.repairIfNeeded(leg.id) }
             build()

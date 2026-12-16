@@ -146,4 +146,40 @@ busLeg.spans = [ModeSpan(travel: "bus", label: "Bus 42", start: walkLeg.spans[0]
 store5.add(busLeg, points: [])
 store5.setTravel(leg: busLeg.id, span: 0, to: "tram")
 check(store5.leg(busLeg.id)!.spans[0].label == nil, "bus name dropped when corrected to tram")
+
+// Export: a two-leg trip to JSON and back.
+let store6 = TripStore(directory: dir.appendingPathComponent("export"))
+let rec6 = TripRecorder(store: store6)
+func feed6(_ secs: Int, _ travel: String, _ label: String?, speed: Double) {
+    for _ in 0..<secs {
+        t = t.addingTimeInterval(1); lat += speed / 111_000
+        rec6.add(CLLocation(coordinate: .init(latitude: lat, longitude: lon), timestamp: t), speed: speed, travel: travel, label: label)
+    }
+}
+t = t.addingTimeInterval(3600)
+rec6.begin(at: t); feed6(300, "walking", nil, speed: 1.4); feed6(600, "train", "MEX13 → Stuttgart", speed: 25)
+let e1 = rec6.end(at: t)!
+t = t.addingTimeInterval(1200)
+rec6.begin(at: t); feed6(400, "walking", nil, speed: 1.3)
+let e2 = rec6.end(at: t)!
+let combined = store6.combine([e1.id, e2.id], name: "Home: MEX13")!
+store6.setTravel(leg: e2.id, span: 0, to: "walking")
+let x = store6.export(legIds: combined.legIds, name: combined.name, app: "Lancetta 1.0 (26)", timeZone: TimeZone(identifier: "Europe/Berlin")!)!
+let data = try! TripExport.encoder().encode(x)
+let back = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+check(back["format"] as? String == "lancetta.trip" && back["version"] as? Int == 1 && back["kind"] as? String == "trip", "export header")
+let legsJ = back["legs"] as! [[String: Any]]
+check(legsJ.count == 2 && (back["gaps"] as! [[String: Any]]).count == 1, "two legs, one gap")
+let segs = legsJ[0]["segments"] as! [[String: Any]]
+check(segs.map { $0["mode"] as! String } == ["walking", "train"] && segs[1]["vehicle"] as? String == "MEX13 → Stuttgart", "segments with vehicle")
+check((legsJ[1]["segments"] as! [[String: Any]])[0]["corrected"] as? Bool == true, "corrected flag")
+let pts = legsJ[0]["points"] as! [[String: Any]]
+check(pts.count == store6.points(for: e1.id).count && (pts.last!["mode"] as? String) == "train", "points tagged with mode (\(pts.count))")
+check((back["modes"] as! [[String: Any]])[0]["mode"] as? String == "walking", "modes, most time first (walking 700 s > train 600 s)")
+check((back["start"] as! String).hasSuffix("Z") && back["time_zone"] as? String == "Europe/Berlin", "ISO dates, time zone")
+let file = store6.exportFile(legIds: combined.legIds, name: combined.name, app: "x")!
+check(file.lastPathComponent.hasPrefix("Lancetta ") && file.lastPathComponent.hasSuffix(" Home- MEX13.json") && FileManager.default.fileExists(atPath: file.path), "file \(file.lastPathComponent)")
+let roundTrip = try? { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return try d.decode(TripExport.self, from: data) }()
+check(roundTrip?.legs[0].points.count == pts.count, "decodes as TripExport")
+
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")

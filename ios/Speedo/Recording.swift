@@ -447,3 +447,120 @@ final class TripRecorder {
         return m
     }
 }
+
+// MARK: - Export
+
+/// A leg or trip as one JSON file ("lancetta.trip", version 1): a summary, time in each
+/// mode, the gaps between legs, and per leg its mode segments and every recorded point
+/// tagged with its mode. Times are ISO 8601 in UTC (plus the phone's time zone, to show
+/// them locally); distances in metres, speeds in m/s, coordinates WGS 84.
+struct TripExport: Codable {
+    struct ModeTime: Codable { var mode: String; var seconds: Double }
+    struct Segment: Codable {
+        var mode: String
+        var vehicle: String?
+        var start: Date
+        var end: Date
+        var corrected: Bool
+    }
+    struct Point: Codable {
+        var t: Date
+        var lat: Double
+        var lon: Double
+        var speed_mps: Double
+        var mode: String
+    }
+    struct Gap: Codable {
+        var from: Date
+        var to: Date
+        var seconds: Double
+        var straight_line_m: Double?
+    }
+    struct Leg: Codable {
+        var id: UUID
+        var start: Date
+        var end: Date
+        var distance_m: Double
+        var max_speed_mps: Double
+        var segments: [Segment]
+        var points: [Point]
+    }
+
+    var format = "lancetta.trip"
+    var version = 1
+    var exported: Date
+    var app: String
+    var time_zone: String
+    var kind: String            // "trip" (combined legs) or "leg"
+    var name: String
+    var start: Date
+    var end: Date
+    var distance_m: Double
+    var recorded_s: Double      // sum of the legs
+    var door_to_door_s: Double  // first start to last end, gaps included
+    var max_speed_mps: Double
+    var modes: [ModeTime]       // most time first
+    var gaps: [Gap]
+    var legs: [Leg]
+
+    static func encoder() -> JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }
+}
+
+extension TripStore {
+    /// The export of these legs (in time order); `name` for a trip, else a leg's date.
+    func export(legIds: [UUID], name: String?, app: String, timeZone: TimeZone = .current, now: Date = Date()) -> TripExport? {
+        let legs = legIds.compactMap(leg).sorted { $0.start < $1.start }
+        guard let first = legs.first, let last = legs.last else { return nil }
+        func r(_ x: Double, _ places: Double) -> Double { (x * places).rounded() / places }
+        var secs: [String: Double] = [:]
+        let outLegs: [TripExport.Leg] = legs.map { leg in
+            for s in leg.spans { secs[s.travel, default: 0] += s.duration }
+            let spans = leg.spans
+            let pts = points(for: leg.id).map { p -> TripExport.Point in
+                let mode = (spans.last { $0.start <= p.t } ?? spans.first)?.travel ?? "unknown"
+                return .init(t: p.date, lat: r(p.lat, 1e6), lon: r(p.lon, 1e6), speed_mps: r(Double(p.v), 100), mode: mode)
+            }
+            return .init(id: leg.id, start: leg.start, end: leg.end, distance_m: r(leg.distance, 10),
+                         max_speed_mps: r(leg.maxSpeed, 100),
+                         segments: spans.map { .init(mode: $0.travel, vehicle: $0.label,
+                                                     start: Date(timeIntervalSince1970: $0.start),
+                                                     end: Date(timeIntervalSince1970: $0.end),
+                                                     corrected: $0.edited == true) },
+                         points: pts)
+        }
+        let gaps = self.gaps(in: legs).map {
+            TripExport.Gap(from: $0.from, to: $0.to, seconds: r($0.duration, 1), straight_line_m: $0.distance.map { r($0, 1) })
+        }
+        let f = DateFormatter()
+        f.dateFormat = "EEE d MMM yyyy"
+        f.timeZone = timeZone
+        return TripExport(exported: now, app: app, time_zone: timeZone.identifier,
+                          kind: legs.count > 1 || name != nil ? "trip" : "leg",
+                          name: name ?? f.string(from: first.start),
+                          start: first.start, end: last.end,
+                          distance_m: r(legs.map(\.distance).reduce(0, +), 10),
+                          recorded_s: r(legs.map(\.duration).reduce(0, +), 1),
+                          door_to_door_s: r(last.end.timeIntervalSince(first.start), 1),
+                          max_speed_mps: r(legs.map(\.maxSpeed).max() ?? 0, 100),
+                          modes: secs.sorted { $0.value > $1.value }.map { .init(mode: $0.key, seconds: r($0.value, 1)) },
+                          gaps: gaps, legs: outLegs)
+    }
+
+    /// Writes the export to a temporary file named after the trip, for sharing.
+    func exportFile(legIds: [UUID], name: String?, app: String) -> URL? {
+        guard let x = export(legIds: legIds, name: name, app: app),
+              let data = try? TripExport.encoder().encode(x) else { return nil }
+        let df = DateFormatter()
+        df.dateFormat = name == nil ? "yyyy-MM-dd HH.mm" : "yyyy-MM-dd"
+        let safe = (name ?? "").components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
+        let base = "Lancetta \(df.string(from: x.start))" + (safe.isEmpty ? "" : " \(safe)")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(base + ".json")
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return nil }
+        return file
+    }
+}
