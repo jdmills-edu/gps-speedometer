@@ -44,8 +44,7 @@ enum TripVideo {
         var url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Lancetta-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        // A plain name: the trip's title stays out of whatever the video is shared to.
-        url = url.appendingPathComponent("video.mp4")
+        url = url.appendingPathComponent(fileName(o.title, tl.samples.first!.date, "mp4"))
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -92,6 +91,16 @@ enum TripVideo {
         guard writer.status == .completed else { throw Failure.writer(writer.error?.localizedDescription ?? "finish") }
         await progress(1)
         return url
+    }
+
+    /// "Lancetta 2026-12-16 Munich trip.mp4": the name the file gets in Files, Mail or AirDrop.
+    /// It is never the shared message's text: the share previews have empty titles for that.
+    static func fileName(_ title: String, _ start: Date, _ ext: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        let safe = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: "-")
+        return "Lancetta \(f.string(from: start)) \(safe).\(ext)"
     }
 
     /// A dark map snapshot framing the route inside `routeArea` of a `size` frame.
@@ -456,7 +465,7 @@ extension TripVideo {
                  width: right - left)
         }
         guard let image = UIImage(data: png) else { throw Failure.empty }
-        return TripPicture(png: png, image: image)
+        return TripPicture(png: png, image: image, fileName: fileName(title, e.start, "png"))
     }
 
     private static func duration(_ s: Double) -> String {
@@ -491,14 +500,16 @@ extension TripVideo {
     }
 }
 
-/// The trip picture, shared as plain PNG data: no file name, so Messages and the like send just
-/// the image with nothing typed into the message.
+/// The trip picture for the share sheet: the PNG under a descriptive file name, and (with the
+/// empty-title SharePreview) no text added to a message.
 struct TripPicture: Transferable {
     let png: Data
     let image: UIImage
+    let fileName: String
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { $0.png }
+            .suggestedFileName { $0.fileName }
     }
 
     /// Renders the picture for these legs (TripVideo.picture).
@@ -529,7 +540,7 @@ struct TripVideoSheet: View {
                     VideoPlayer(player: AVPlayer(url: url))
                         .aspectRatio(9 / 16, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
-                    // Empty title, like the picture: just the video, no text added to the message.
+                    // Empty title: the file keeps its name, but no text is added to the message.
                     ShareLink(item: TripVideoFile(url: url),
                               preview: SharePreview("", image: Image(uiImage: thumbnail ?? UIImage()))) {
                         Label("Share video", systemImage: "square.and.arrow.up")
@@ -581,7 +592,8 @@ struct TripVideoSheet: View {
     }
 }
 
-/// The rendered video for the share sheet, under a plain file name.
+/// The rendered video for the share sheet, under its descriptive file name; the empty-title
+/// SharePreview keeps that name out of the message text.
 struct TripVideoFile: Transferable {
     let url: URL
 

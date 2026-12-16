@@ -229,8 +229,8 @@ the Lancetta logo, the trip's name and date, the whole route on a dark map colou
 with start and finish marked, distance, door-to-door time and top speed, a bar of time per mode
 in the order travelled with the four biggest listed, and the average speed while recording.
 It is made when the trip opens (the menu says "Preparing picture…" until then) and shared as
-plain PNG data with an empty title, so apps like Messages send just the image, with no file
-name typed into the message. Saving to Photos uses `NSPhotoLibraryAddUsageDescription`.
+a PNG named `Lancetta <date> <name>.png` with an empty share title, so apps like Messages send
+just the image: the file name is for Files, Mail and AirDrop, never the message text. Saving to Photos uses `NSPhotoLibraryAddUsageDescription`.
 
 **Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 22 s (`TripVideo.swift`):
 a muted dark map framing the route, the route drawn on in each mode's colour as the replay
@@ -239,8 +239,8 @@ vehicle, time of day, distance so far and a progress bar coloured by mode. The t
 into 20 s but every mode run gets at least 8% of it (`TripTimeline.clock`), so a 6-minute train
 ride between long walks doesn't flash by; gaps between legs are skipped. The last 2 s hold on
 the finished route. It renders off the main thread with a progress bar, then plays in the sheet
-with a share button. It's shared as `video.mp4` with an empty title, so the trip's name isn't added to a
-message, and the preview is the finished route.
+with a share button. It's shared as `Lancetta <date> <name>.mp4` with an empty share title, so no text is
+added to a message, and the preview is the finished route.
 
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 

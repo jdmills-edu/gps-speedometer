@@ -304,7 +304,7 @@ struct TripDetailView: View {
                         Label("Export JSON", systemImage: "curlybraces")
                     }
                     if let picture {
-                        // No title: the picture goes out on its own, with no text added to the message.
+                        // Empty title: the file keeps its name, but no text is added to the message.
                         ShareLink(item: picture, preview: SharePreview("", image: Image(uiImage: picture.image))) {
                             Label("Share picture", systemImage: "photo")
                         }
