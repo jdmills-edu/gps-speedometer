@@ -93,4 +93,50 @@ let only = TripRecorder.tidy([ModeSpan(travel: "idle", label: nil, start: 0, end
 check(only.count == 1, "all-idle leg keeps one span")
 let flick = TripRecorder.tidy([ModeSpan(travel: "walking", label: nil, start: 0, end: 30), ModeSpan(travel: "train", label: "S1", start: 30, end: 600)])
 check(flick.count == 1 && flick[0].travel == "train" && flick[0].start == 0, "short first span folds forward")
+
+// A walk with a GPS spike, a "bus" guess and a "cycling" swing, all at walking pace,
+// then a real drive. Spans fold back into the walk; the drive stays; top speed ignores the spike.
+let store4 = TripStore(directory: dir.appendingPathComponent("walk"))
+let rec4 = TripRecorder(store: store4)
+func feed4(_ secs: Int, _ travel: String, speed: Double, spikeAt: Int? = nil) {
+    for i in 0..<secs {
+        t = t.addingTimeInterval(1)
+        let v = i == spikeAt ? 78 : speed
+        lat += speed / 111_000
+        rec4.add(CLLocation(coordinate: .init(latitude: lat, longitude: lon), timestamp: t), speed: v, travel: travel, label: nil)
+    }
+}
+t = t.addingTimeInterval(7200)
+rec4.begin(at: t)
+feed4(600, "walking", speed: 1.4, spikeAt: 300)
+feed4(360, "bus", speed: 1.3)
+feed4(600, "walking", speed: 1.4)
+feed4(180, "cycling", speed: 1.5)
+feed4(600, "walking", speed: 1.4)
+feed4(360, "driving", speed: 12)
+feed4(180, "walking", speed: 1.4)
+let walkLeg = rec4.end(at: t)!
+check(walkLeg.modes == ["walking", "driving", "walking"], "walking-pace bus and bike become walking (\(walkLeg.modes))")
+check(walkLeg.maxSpeed < 13, "one-fix 78 m/s spike ignored (max \(walkLeg.maxSpeed))")
+
+// Correct by hand: the drive was really a bus. Neighbours join when they match.
+store4.setTravel(leg: walkLeg.id, span: 1, to: "bus")
+check(store4.leg(walkLeg.id)!.modes == ["walking", "bus", "walking"] && store4.leg(walkLeg.id)!.spans[1].edited == true, "correct a span")
+store4.setTravel(leg: walkLeg.id, span: 1, to: "walking")
+check(store4.leg(walkLeg.id)!.spans.count == 1, "correcting to walking joins the walk")
+
+// Old leg (no revision): repaired once when opened.
+var old = walkLeg
+old.id = UUID(); old.revision = nil; old.maxSpeed = 78
+old.spans = [ModeSpan(travel: "walking", label: nil, start: walkLeg.spans[0].start, end: walkLeg.spans[0].start + 600),
+             ModeSpan(travel: "bus", label: nil, start: walkLeg.spans[0].start + 600, end: walkLeg.spans[0].start + 960),
+             ModeSpan(travel: "walking", label: nil, start: walkLeg.spans[0].start + 960, end: walkLeg.end.timeIntervalSince1970)]
+store4.add(old, points: store4.points(for: walkLeg.id))
+store4.repairIfNeeded(old.id)
+check(store4.leg(old.id)!.modes == ["walking"] && store4.leg(old.id)!.maxSpeed < 13 && store4.leg(old.id)!.revision == 1, "old leg repaired on open")
+// A named bus at walking pace (stuck in traffic) is left alone.
+let named = TripRecorder.sanity([ModeSpan(travel: "walking", label: nil, start: 0, end: 100), ModeSpan(travel: "bus", label: "42", start: 100, end: 400)],
+                                points: (0..<400).map { TrackPoint(t: Double($0), lat: 0, lon: 0, v: 1) })
+check(named[1].travel == "bus", "named vehicle kept")
+
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")

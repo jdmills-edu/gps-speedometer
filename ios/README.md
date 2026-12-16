@@ -203,6 +203,16 @@ timeline; **Replay** moves a marker along it at 10–1000× with speed, mode and
 gaps marked on the scrubber and skipped. Trips can be renamed, ungrouped, or have a leg
 taken out. "Record trips" turns it off. Everything stays in Application Support/Recordings.
 
+**Correcting modes.** Tap a timeline line to change how you were travelling (walking,
+cycling, driving, bus, tram, metro, train, ferry, flight); matching neighbours join, and the
+line shows "corrected". Checks when a leg is saved (and once for older legs, when opened):
+a bike, car or unconfirmed-vehicle span beside a walk whose speed stayed at walking pace
+(80% of fixes under 2.5 m/s) becomes walking; named vehicles and corrected lines are left
+alone. Top speed needs two fixes in a row to agree, so a one-fix GPS spike doesn't count.
+Live, an unconfirmed transit guess only sets the mode after 6 m/s in the last 2 minutes and
+not on foot (no matching at all on foot), and the motion chip's "cycling" needs 4 m/s in the
+last 90 s or 2.5 m/s now.
+
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 
 ### Travel modes: theme, gauge and panels

@@ -25,6 +25,8 @@ struct ModeSpan: Codable, Equatable {
     var label: String?   // "S1 → Herrenberg", "LH 1234 · MUC → FRA"
     var start: Double
     var end: Double
+    /// Set by hand in the timeline: never second-guessed afterwards.
+    var edited: Bool?
 
     var duration: Double { end - start }
 }
@@ -40,6 +42,9 @@ struct LegSummary: Codable, Identifiable, Equatable {
     var tripId: UUID?
     var first: TrackPoint?
     var last: TrackPoint?
+    /// 1: spans and top speed checked against the track (legs from build 15 and earlier
+    /// are checked when first opened).
+    var revision: Int?
 
     var duration: Double { end.timeIntervalSince(start) }
 
@@ -73,6 +78,8 @@ final class TripStore: ObservableObject {
     @Published private(set) var trips: [Trip] = []        // newest first
 
     let directory: URL
+    /// Travel raw values that can carry a vehicle or flight label.
+    static let vehicleModes: Set<String> = ["train", "metro", "tram", "bus", "ferry", "flight"]
     private var pointsCache: [UUID: [TrackPoint]] = [:]
 
     init(directory: URL? = nil) {
@@ -133,6 +140,32 @@ final class TripStore: ObservableObject {
     }
 
     func leg(_ id: UUID) -> LegSummary? { legs.first { $0.id == id } }
+
+    /// Corrects how one span of a leg was travelled (from the timeline). The label goes
+    /// unless it's still a vehicle; neighbours that now match are joined.
+    func setTravel(leg id: UUID, span index: Int, to travel: String) {
+        guard let li = legs.firstIndex(where: { $0.id == id }), legs[li].spans.indices.contains(index) else { return }
+        var spans = legs[li].spans
+        if spans[index].travel != travel {
+            if !Self.vehicleModes.contains(travel) { spans[index].label = nil }
+            spans[index].travel = travel
+        }
+        spans[index].edited = true
+        legs[li].spans = TripRecorder.join(spans)
+        save()
+    }
+
+    /// Legs recorded before the checks existed: fold walking-pace "bus" and "cycling" spans
+    /// back into the walk, and drop one-fix GPS speed spikes from the top speed. Once.
+    func repairIfNeeded(_ id: UUID) {
+        guard let li = legs.firstIndex(where: { $0.id == id }), (legs[li].revision ?? 0) < 1 else { return }
+        let pts = points(for: id)
+        guard pts.count >= 2 else { return }
+        legs[li].spans = TripRecorder.join(TripRecorder.sanity(legs[li].spans, points: pts))
+        legs[li].maxSpeed = min(legs[li].maxSpeed, TripRecorder.robustMax(pts))
+        legs[li].revision = 1
+        save()
+    }
 
     /// Legs not in any trip.
     var looseLegs: [LegSummary] { legs.filter { $0.tripId == nil } }
@@ -239,6 +272,7 @@ final class TripRecorder {
     private var start = Date()
     private var distance = 0.0
     private var maxSpeed = 0.0
+    private var prevSpeed: (t: Double, v: Double)?
     private var lastFlush = Date.distantPast
 
     private struct Active: Codable {
@@ -264,6 +298,7 @@ final class TripRecorder {
         spans = []
         distance = 0
         maxSpeed = 0
+        prevSpeed = nil
         lastFlush = t
     }
 
@@ -291,7 +326,9 @@ final class TripRecorder {
             spans.append(ModeSpan(travel: travel, label: label, start: t, end: t))
         }
 
-        maxSpeed = max(maxSpeed, speed)
+        // Top speed needs two fixes in a row: one-fix GPS spikes (78 m/s on a walk) don't count.
+        if let p = prevSpeed, t - p.t <= 5 { maxSpeed = max(maxSpeed, min(speed, p.v)) }
+        prevSpeed = (t, speed)
         // Thin the track: a point every 2 s when moving 5 m, at least every 15 s.
         if let q = points.last {
             let moved = CLLocation(latitude: q.lat, longitude: q.lon).distance(from: c)
@@ -317,8 +354,8 @@ final class TripRecorder {
               end.timeIntervalSince(a.start) >= minDuration || a.distance >= minDistance else { return nil }
         let leg = LegSummary(id: a.id, start: a.points.first?.date ?? a.start, end: end,
                              distance: a.distance, maxSpeed: a.maxSpeed,
-                             spans: Self.tidy(a.spans), tripId: nil,
-                             first: a.points.first, last: a.points.last)
+                             spans: Self.join(Self.sanity(Self.tidy(a.spans), points: a.points)), tripId: nil,
+                             first: a.points.first, last: a.points.last, revision: 1)
         store.add(leg, points: a.points)
         return leg
     }
@@ -362,16 +399,52 @@ final class TripRecorder {
                 changed = true
             }
         }
+        return join(s)
+    }
+
+    /// Joins neighbours travelled the same way (and on the same vehicle, if named).
+    static func join(_ s: [ModeSpan]) -> [ModeSpan] {
         var out: [ModeSpan] = []
         for span in s {
             if var last = out.last, last.travel == span.travel, last.label == span.label || span.label == nil || last.label == nil {
                 last.end = span.end
                 last.label = last.label ?? span.label
+                if span.edited == true { last.edited = true }
                 out[out.count - 1] = last
             } else {
                 out.append(span)
             }
         }
         return out
+    }
+
+    /// Checks spans against the track. A span next to a walk that says bike, car or an
+    /// unconfirmed bus/train, but whose speed stayed at walking pace (80% of fixes under
+    /// 2.5 m/s, 9 km/h), was a walk: the motion chip calls a swinging bag "cycling", and a
+    /// bus passing the stop you're walking by can look like yours. Named vehicles and spans
+    /// set by hand stay as they are.
+    static func sanity(_ spans: [ModeSpan], points: [TrackPoint]) -> [ModeSpan] {
+        var s = spans
+        for i in s.indices {
+            let span = s[i]
+            guard span.edited != true, span.label == nil, span.travel != "walking", span.travel != "flight",
+                  span.travel != "idle" else { continue }
+            let nextToWalk = (i > 0 && s[i - 1].travel == "walking") || (i + 1 < s.count && s[i + 1].travel == "walking")
+            guard nextToWalk else { continue }
+            let v = points.filter { $0.t >= span.start && $0.t <= span.end }.map { Double($0.v) }.sorted()
+            guard v.count >= 3 else { continue }
+            let p80 = v[min(v.count - 1, Int(Double(v.count) * 0.8))]
+            if p80 < 2.5 { s[i].travel = "walking" }
+        }
+        return s
+    }
+
+    /// Top speed from a saved track, where two points in a row (20 s apart at most) must
+    /// agree: the lower of each pair.
+    static func robustMax(_ p: [TrackPoint]) -> Double {
+        guard p.count >= 2 else { return Double(p.first?.v ?? 0) }
+        var m = 0.0
+        for (a, b) in zip(p, p.dropFirst()) where b.t - a.t <= 20 { m = max(m, Double(min(a.v, b.v))) }
+        return m
     }
 }

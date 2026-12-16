@@ -20,6 +20,9 @@ extension Travel {
     }
 
     init(raw: String) { self = Travel(rawValue: raw) ?? .driving }
+
+    /// What a span can be corrected to.
+    static let choices: [Travel] = [.walking, .cycling, .driving, .bus, .tram, .metro, .train, .ferry, .flight]
 }
 
 private enum Fmt {
@@ -236,7 +239,13 @@ struct TripDetailView: View {
                 if !frames.isEmpty { replay }
             }
             Section { stats }
-            Section("Timeline") { timeline }
+            Section {
+                timeline
+            } header: {
+                Text("Timeline")
+            } footer: {
+                Text("Wrong mode? Tap a line to correct it.")
+            }
             if let trip {
                 Section {
                     Button("Rename") { newName = trip.name; renaming = true }
@@ -256,8 +265,11 @@ struct TripDetailView: View {
         }
         .navigationTitle(trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: build)
-        .onChange(of: legs.map(\.id)) { build() }
+        .onAppear {
+            for leg in legs { store.repairIfNeeded(leg.id) }
+            build()
+        }
+        .onChange(of: legs) { build() }
         .onReceive(tick) { _ in
             guard playing, let end = frames.last?.vt else { return }
             vt = min(end, vt + rate / 30)
@@ -495,27 +507,46 @@ struct TripDetailView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
-            ForEach(Array(leg.spans.enumerated()), id: \.offset) { _, span in
-                HStack(spacing: 10) {
-                    Image(systemName: Travel(raw: span.travel).symbol)
-                        .foregroundStyle(Travel(raw: span.travel).color)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(span.label ?? Travel(raw: span.travel).label ?? span.travel.capitalized)
-                            .lineLimit(1)
-                        Text("\(Fmt.time(Date(timeIntervalSince1970: span.start)))–\(Fmt.time(Date(timeIntervalSince1970: span.end))) · \(Fmt.duration(span.duration))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let trip, legs.count > 1, span == leg.spans.first {
-                        Menu {
-                            Button("Take this leg out of the trip") { store.remove(leg.id, fromTrip: trip.id) }
-                        } label: {
-                            Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+            ForEach(Array(leg.spans.enumerated()), id: \.offset) { si, span in
+                Menu {
+                    Section("How were you travelling?") {
+                        ForEach(Travel.choices, id: \.self) { mode in
+                            Button {
+                                store.setTravel(leg: leg.id, span: si, to: mode.rawValue)
+                            } label: {
+                                if mode.rawValue == span.travel {
+                                    Label(mode.label ?? mode.rawValue, systemImage: "checkmark")
+                                } else {
+                                    Label(mode.label ?? mode.rawValue, systemImage: mode.symbol)
+                                }
+                            }
                         }
                     }
+                    if let trip, legs.count > 1, si == 0 {
+                        Button("Take this leg out of the trip", role: .destructive) { store.remove(leg.id, fromTrip: trip.id) }
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: Travel(raw: span.travel).symbol)
+                            .foregroundStyle(Travel(raw: span.travel).color)
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(span.label ?? Travel(raw: span.travel).label ?? span.travel.capitalized)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text("\(Fmt.time(Date(timeIntervalSince1970: span.start)))–\(Fmt.time(Date(timeIntervalSince1970: span.end))) · \(Fmt.duration(span.duration))"
+                                 + (span.edited == true ? " · corrected" : ""))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .accessibilityHint("Change how you were travelling")
             }
         }
     }

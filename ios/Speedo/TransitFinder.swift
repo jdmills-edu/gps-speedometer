@@ -119,6 +119,9 @@ final class TransitFinder: ObservableObject {
     @Published private(set) var nextIndex: Int?
     /// While checking: the leading candidate's trip.
     @Published private(set) var guess: TransitTrip?
+    /// On foot (motion chip): don't look for vehicles to match; a brisk walk or a GPS
+    /// jump past 3 m/s near a bus route would otherwise guess you onto the bus.
+    var onFoot = false
     /// How far along the trip you are, 0…1.
     @Published private(set) var progress: Double?
     /// The stop you're getting off at (index into trip.stopovers), picked in the stop list.
@@ -258,7 +261,7 @@ final class TransitFinder: ObservableObject {
             return
         }
         if stopped > 600, state != .off || matcher.hasCandidates { reset() }
-        if speed > 3, t >= nextPoll, !busy {
+        if speed > 3, !onFoot, t >= nextPoll, !busy {
             poll(fix)
         } else if stopped >= 10, !stopChecked, !busy, matcher.hasCandidates {
             stopChecked = true

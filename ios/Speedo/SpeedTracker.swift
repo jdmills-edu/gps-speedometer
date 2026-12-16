@@ -102,6 +102,17 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// Trip distance when the current walk started.
     private(set) var walkStartDistance: Double?
     private var cancellables = Set<AnyCancellable>()
+    /// Speed agreed by two fixes in a row (the lower), so one GPS spike doesn't make a
+    /// walk a drive or set a 280 km/h top speed.
+    private(set) var steadySpeed: Double = 0
+    private var lastRaw: (t: Date, v: Double)?
+    /// Recent steady speeds, for "faster than feet lately".
+    private var recentSpeeds: [(t: Date, v: Double)] = []
+
+    private func fastWithin(_ secs: TimeInterval, over v: Double) -> Bool {
+        guard let now = recentSpeeds.last?.t else { return false }
+        return recentSpeeds.contains { now.timeIntervalSince($0.t) <= secs && $0.v >= v }
+    }
 
     /// How you're travelling: a flight or vehicle once identified, else what the motion
     /// chip says, else driving when faster than 20 km/h.
@@ -114,12 +125,20 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         #endif
         guard isRunning else { return .idle }
         if proEnabled, flights.state != .off { return .flight }
-        if proEnabled, let trip = transit.trip ?? transit.guess { return Travel(transitMode: trip.mode) }
+        if proEnabled, let trip = transit.trip { return Travel(transitMode: trip.mode) }
+        // An unconfirmed guess only counts once you've gone faster than feet: walking past
+        // a bus stop as a bus pulls in isn't riding it.
+        if proEnabled, let guess = transit.guess, walk.activity != .foot, fastWithin(120, over: 6) {
+            return Travel(transitMode: guess.mode)
+        }
         switch walk.activity {
-        case .foot where (speed ?? 0) < 5.5: return .walking
-        case .cycling: return .cycling
+        case .foot where steadySpeed < 5.5: return .walking
+        case .cycling:
+            // The motion chip says cycling for a bag swinging on a walk: a bike needs bike speeds.
+            if fastWithin(90, over: 4) || steadySpeed >= 2.5 { return .cycling }
+            return (speed ?? 0) > 0.3 ? .walking : .idle
         case .automotive: return .driving
-        default: return (speed ?? 0) >= 5.5 ? .driving : .idle // standing about: no theme
+        default: return steadySpeed >= 5.5 ? .driving : .idle // standing about: no theme
         }
     }
 
@@ -258,6 +277,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         isRunning = false
         last = nil
         speed = nil
+        steadySpeed = 0
+        lastRaw = nil
+        recentSpeeds = []
         course = nil
         status = .stopped
         UIApplication.shared.isIdleTimerDisabled = false
@@ -412,14 +434,26 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
         if let v = s, v < 0.3 { s = 0 } // squelch jitter when parked
         speed = s
-        walk.feed(speed: s ?? 0, at: c.timestamp)
+        // With no fix in the last 5 s to compare (sparse fixes), the speed stands on its own
+        // for the theme, but never sets the top speed.
+        var paired = false
+        if let v = s, let p = lastRaw, c.timestamp.timeIntervalSince(p.t) <= 5 {
+            steadySpeed = min(v, p.v)
+            paired = true
+        } else {
+            steadySpeed = s ?? 0
+        }
+        lastRaw = s.map { (c.timestamp, $0) }
+        recentSpeeds.append((c.timestamp, steadySpeed))
+        recentSpeeds.removeAll { c.timestamp.timeIntervalSince($0.t) > 150 }
+        walk.feed(speed: steadySpeed, at: c.timestamp)
         if recorder.isRecording { recorder.add(c, speed: s ?? 0, travel: travel.rawValue, label: tripLabel) }
         if walk.activity == .foot {
             if walkStartDistance == nil { walkStartDistance = distance }
         } else {
             walkStartDistance = nil
         }
-        if let v = s, c.horizontalAccuracy < 50, v > maxSpeed { maxSpeed = v }
+        if paired, c.horizontalAccuracy < 50, steadySpeed > maxSpeed { maxSpeed = steadySpeed }
         source = src
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
         status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
@@ -428,6 +462,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             flights.update(location: c, speed: s ?? 0, course: course,
                            forceFlight: landmarks.enabled && landmarks.modeSetting == .flight)
             if flights.state == .off {
+                transit.onFoot = walk.activity == .foot
                 transit.update(location: c, speed: s ?? 0, course: course)
             } else if transit.state != .off {
                 transit.reset()
