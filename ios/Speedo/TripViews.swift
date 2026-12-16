@@ -134,8 +134,10 @@ struct TripsView: View {
             } message: {
                 Text("The legs are joined in time order; the time between them shows as a gap.")
             }
+            // Inside the NavigationStack: it gives its content an edit mode of its own, so a binding
+            // set outside it never saw EditButton, and the Combine bar never appeared.
+            .environment(\.editMode, $editMode)
         }
-        .environment(\.editMode, $editMode)
     }
 
     private enum Route: Hashable { case trip(UUID), leg(UUID) }
