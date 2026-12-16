@@ -78,8 +78,6 @@ final class TripStore: ObservableObject {
     @Published private(set) var trips: [Trip] = []        // newest first
 
     let directory: URL
-    /// Travel raw values that can carry a vehicle or flight label.
-    static let vehicleModes: Set<String> = ["train", "metro", "tram", "bus", "ferry", "flight"]
     private var pointsCache: [UUID: [TrackPoint]] = [:]
 
     init(directory: URL? = nil) {
@@ -141,13 +139,14 @@ final class TripStore: ObservableObject {
 
     func leg(_ id: UUID) -> LegSummary? { legs.first { $0.id == id } }
 
-    /// Corrects how one span of a leg was travelled (from the timeline). The label goes
-    /// unless it's still a vehicle; neighbours that now match are joined.
+    /// Corrects how one span of a leg was travelled (from the timeline). The vehicle's name
+    /// goes with the old mode; neighbours that now match are joined.
     func setTravel(leg id: UUID, span index: Int, to travel: String) {
         guard let li = legs.firstIndex(where: { $0.id == id }), legs[li].spans.indices.contains(index) else { return }
         var spans = legs[li].spans
         if spans[index].travel != travel {
-            if !Self.vehicleModes.contains(travel) { spans[index].label = nil }
+            // A different mode is a different vehicle: "Bus 42" isn't the tram's name.
+            spans[index].label = nil
             spans[index].travel = travel
         }
         spans[index].edited = true

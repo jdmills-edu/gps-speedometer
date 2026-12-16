@@ -139,4 +139,11 @@ let named = TripRecorder.sanity([ModeSpan(travel: "walking", label: nil, start: 
                                 points: (0..<400).map { TrackPoint(t: Double($0), lat: 0, lon: 0, v: 1) })
 check(named[1].travel == "bus", "named vehicle kept")
 
+let store5 = TripStore(directory: dir.appendingPathComponent("relabel"))
+var busLeg = walkLeg
+busLeg.id = UUID()
+busLeg.spans = [ModeSpan(travel: "bus", label: "Bus 42", start: walkLeg.spans[0].start, end: walkLeg.end.timeIntervalSince1970)]
+store5.add(busLeg, points: [])
+store5.setTravel(leg: busLeg.id, span: 0, to: "tram")
+check(store5.leg(busLeg.id)!.spans[0].label == nil, "bus name dropped when corrected to tram")
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")
