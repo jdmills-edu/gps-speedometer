@@ -79,6 +79,7 @@ struct TransitCard: View {
 struct TransitDetailView: View {
     @EnvironmentObject private var transit: TransitFinder
     @Environment(\.dismiss) private var dismiss
+    @State private var picking = false
 
     var body: some View {
         NavigationStack {
@@ -105,6 +106,7 @@ struct TransitDetailView: View {
                              : "You'll get a notification (and a spoken reminder if spoken alerts are on) as you approach your stop. Tap it again to clear.")
                     }
                     Section {
+                        Button("Pick a different one…") { picking = true }
                         Button("Not this one", role: .destructive) {
                             transit.reject()
                             dismiss()
@@ -115,6 +117,9 @@ struct TransitDetailView: View {
                              + "Data: Transitous (transitous.org), from operators' open data. Times are live where the operator publishes them; delays in minutes.")
                     }
                 }
+            }
+            .sheet(isPresented: $picking, onDismiss: { if transit.trip == nil { dismiss() } }) {
+                TransitPickerView().environmentObject(transit)
             }
             .navigationTitle("Your trip")
             .navigationBarTitleDisplayMode(.inline)
@@ -176,5 +181,104 @@ struct TripBar: View {
         .accessibilityElement()
         .accessibilityLabel("Trip progress")
         .accessibilityValue("\(Int(progress * 100)) percent")
+    }
+}
+
+/// "Pick your train": every vehicle whose route passes near you in the last and next 20
+/// minutes, best fit first. Tapping one follows it at once, for when the matcher can't
+/// (a late train, a gap in the live data) or got it wrong.
+struct TransitPickerView: View {
+    @EnvironmentObject private var transit: TransitFinder
+    @Environment(\.dismiss) private var dismiss
+    @State private var picks: [TransitFinder.Pick]?
+    @State private var failed = false
+    @State private var loading = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let picks, !picks.isEmpty {
+                    Section {
+                        ForEach(picks) { p in
+                            Button {
+                                transit.choose(p.id)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: p.symbol).frame(width: 24).foregroundStyle(Color.speedoRed)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(p.name).font(.headline)
+                                        Text("\(p.from) → \(p.to)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                        Text(abs(p.timeOff) < 60 ? "Running past here now"
+                                             : p.timeOff > 0 ? "Due here in \(Int(p.timeOff / 60)) min"
+                                             : "Was here \(Int(-p.timeOff / 60)) min ago")
+                                            .font(.caption2).foregroundStyle(.tertiary)
+                                    }
+                                    Spacer()
+                                    if p.score >= 0.3 {
+                                        Text("Likely").font(.caption.weight(.semibold)).foregroundStyle(Color.speedoRed)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } footer: {
+                        Text("Vehicles whose route passes near you, best fit first. Tap yours and Lancetta follows it, with its stops and your stop reminder. The list shows the stops either side of where each one is now.")
+                    }
+                } else if loading {
+                    HStack { ProgressView(); Text("Looking for vehicles near you…").foregroundStyle(.secondary) }
+                } else if failed {
+                    Text("Couldn't reach the timetable service. Check your connection and try again.")
+                        .foregroundStyle(.secondary)
+                } else if picks != nil {
+                    Text("Nothing running near you right now. Try again in a minute.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Waiting for a GPS fix…").foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Pick your train")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                        .disabled(loading)
+                        .accessibilityLabel("Refresh")
+                }
+            }
+            .task { await load() }
+        }
+    }
+
+    private func load() async {
+        guard transit.lastFix != nil else { return }
+        loading = true
+        failed = false
+        let result = await transit.nearby()
+        loading = false
+        if let result { picks = result } else { failed = true }
+    }
+}
+
+/// Under the g-meter while moving and nothing's matched: one tap to say which vehicle
+/// you're on.
+struct PickTransitButton: View {
+    @EnvironmentObject private var transit: TransitFinder
+    @State private var picking = false
+
+    var body: some View {
+        Button { picking = true } label: {
+            Label("On a train, tram or bus? Pick it", systemImage: "tram.fill")
+                .font(.footnote.weight(.semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(.speedoRed)
+        .controlSize(.small)
+        .sheet(isPresented: $picking) {
+            TransitPickerView().environmentObject(transit)
+        }
     }
 }

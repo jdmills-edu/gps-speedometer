@@ -113,6 +113,13 @@ struct ContentView: View {
             TransitCard()
         } else if t.travel == .walking {
             WalkPanel() // g and 0–60 mean nothing on foot
+        } else if store.hasPro && t.isRunning {
+            // Nothing matched: a train the matcher missed reads as driving. (Stays put at
+            // stations rather than flickering with the speed.)
+            VStack(spacing: 6) {
+                AccelPanel()
+                PickTransitButton()
+            }
         } else {
             AccelPanel()
         }

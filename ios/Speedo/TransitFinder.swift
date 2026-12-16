@@ -90,7 +90,9 @@ struct TransitTrip: Equatable {
         }
     }
 
-    var symbol: String {
+    var symbol: String { Self.symbol(for: mode) }
+
+    static func symbol(for mode: String) -> String {
         switch mode {
         case "SUBURBAN": return "lightrail.fill"
         case "SUBWAY", "METRO": return "tram.fill.tunnel"
@@ -228,6 +230,82 @@ final class TransitFinder: ObservableObject {
         apply(matcher.verdict())
     }
 
+    // MARK: Picking by hand
+
+    /// A vehicle near you, for the "Pick your train" list.
+    struct Pick: Identifiable {
+        let id: String          // trip id
+        let name: String        // "RE 90"
+        let mode: String
+        let from: String
+        let to: String
+        let score: Double       // 0…1, how well it fits where you are now
+        let distance: Double    // m from its route
+        let realTime: Bool
+        /// When its run past here is, in seconds from now: + later, − earlier, 0 now.
+        let timeOff: Double
+        /// Runs the way you're heading (nil without a course).
+        let sameWay: Bool?
+        /// False for a bus, tram or ferry when you're going faster than 50 km/h.
+        let plausible: Bool
+        var symbol: String { TransitTrip.symbol(for: mode) }
+
+        /// Best first: fits your GPS, then running past here now, then closest.
+        fileprivate var rank: (Double, Int, Double, Double) {
+            (score, (plausible ? 2 : 0) + (sameWay == false ? 0 : 1), -(abs(timeOff) / 60).rounded(), -distance)
+        }
+    }
+
+    /// The last good fix, for picking by hand.
+    private(set) var lastFix: TransitMatcher.Fix?
+
+    /// Every vehicle whose route passes within about 1 km of you in the last and next 20
+    /// minutes (wide enough for a late train), best fit first.
+    func nearby() async -> [Pick]? {
+        guard let fix = lastFix else { return nil }
+        guard let segments = try? await Motis.vehicles(near: fix.coordinate,
+                                                       from: fix.time.addingTimeInterval(-1200),
+                                                       to: fix.time.addingTimeInterval(1200)) else { return nil }
+        let frame = LocalFrame(fix.coordinate)
+        var best: [String: Pick] = [:]
+        let now = fix.time
+        for seg in segments {
+            guard let id = seg.tripIds.first else { continue }
+            let line = LocalLine(seg.shape, frame: frame)
+            guard line.length >= 1 else { continue }
+            let proj = line.project(.zero)
+            let off = proj.offset
+            guard off < 1200 else { continue }
+            var same: Bool?
+            if let course = fix.course, let brg = proj.bearing, fix.speed > 3 {
+                var d = abs(course - brg).truncatingRemainder(dividingBy: 360)
+                if d > 180 { d = 360 - d }
+                same = d < 90
+            }
+            let pick = Pick(id: id, name: seg.name.isEmpty ? "?" : seg.name, mode: seg.mode,
+                            from: seg.from.name, to: seg.to.name,
+                            score: TransitMatcher.score(seg, fix: fix, frame: frame),
+                            distance: off, realTime: seg.realTime,
+                            timeOff: now < seg.departure ? seg.departure.timeIntervalSince(now)
+                                : now > seg.arrival ? -now.timeIntervalSince(seg.arrival) : 0,
+                            sameWay: same,
+                            plausible: fix.speed < 14 || !["BUS", "COACH", "TRAM", "FERRY", "FUNICULAR", "AERIAL_LIFT", "AREAL_LIFT", "CABLE_CAR"].contains(seg.mode))
+            // One row per line and direction: the run that fits best (the RB61 every 30 min
+            // past the same stops is one choice, not four).
+            let key = "\(pick.name)|\(same.map { $0 ? "with" : "against" } ?? pick.to)"
+            if let b = best[key], b.rank >= pick.rank { continue }
+            best[key] = pick
+        }
+        return best.values.sorted { $0.rank > $1.rank }
+    }
+
+    /// "I'm on this one": follow it now, whatever the matcher thought.
+    func choose(_ id: String) {
+        rejected.remove(id)
+        reset()
+        confirm(id)
+    }
+
     /// "Not this one": forget it and don't pick it again.
     func reject() {
         if let id = trip?.id ?? guessId { rejected.insert(id) }
@@ -237,6 +315,8 @@ final class TransitFinder: ObservableObject {
     /// Called with every good fix on the ground while Pro is on.
     func update(location: CLLocation, speed: Double, course: Double?) {
         let t = location.timestamp
+        lastFix = TransitMatcher.Fix(coordinate: location.coordinate, time: t, course: course,
+                                     speed: speed, accuracy: max(location.horizontalAccuracy, 5))
         if speed < 1 {
             if stoppedSince == nil { stoppedSince = t }
         } else if speed > 2 {
