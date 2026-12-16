@@ -37,6 +37,7 @@ final class WatchModel: NSObject, ObservableObject {
     private var last: CLLocation?
     private var wantsLocal = false
     private var startTimeout: DispatchWorkItem?
+    private var staleCheck: Timer?
 
     override init() {
         let d = UserDefaults.standard
@@ -153,11 +154,25 @@ final class WatchModel: NSObject, ObservableObject {
         })
     }
 
+    /// The phone's speed counts as stale 30 s after its last update (see `model`), but
+    /// nothing redraws the watch then: wake up once just after, so a phone that went away
+    /// leaves "--" and "No recent GPS updates" rather than its last speed. A newer update
+    /// moves the wake-up along, so it never fires while updates keep coming.
+    private func scheduleStaleCheck() {
+        staleCheck?.invalidate()
+        guard let p = phone, p.running else { return }
+        let wait = max(1, p.sent.addingTimeInterval(31).timeIntervalSinceNow)
+        staleCheck = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+    }
+
     private func take(_ snap: WatchSnapshot) {
         // A context can arrive after a newer live message: keep the newest.
         if let p = phone, p.sent > snap.sent { return }
         let wasRunning = phone?.running == true
         phone = snap
+        scheduleStaleCheck()
         if snap.running {
             waitingForPhone = false
             startTimeout?.cancel()
