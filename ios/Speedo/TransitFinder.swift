@@ -42,8 +42,15 @@ struct Stopover: Equatable {
     let delay: Int?               // seconds
     let platform: String?
     let cancelled: Bool
+    /// Shifted by the delay measured from your GPS, beyond what the live feed says.
+    var estimated = false
 
     var time: Date? { arrival ?? departure }
+
+    func shifted(by lag: TimeInterval) -> Stopover {
+        Stopover(stop: stop, arrival: arrival?.addingTimeInterval(lag), departure: departure?.addingTimeInterval(lag),
+                 delay: (delay ?? 0) + Int(lag), platform: platform, cancelled: cancelled, estimated: true)
+    }
 }
 
 extension Stopover {
@@ -53,8 +60,8 @@ extension Stopover {
         let f = DateFormatter()
         f.dateStyle = .none
         f.timeStyle = .short
-        var s = f.string(from: t)
-        if let d = delay, d >= 60 { s += " (+\(d / 60))" }
+        var s = (estimated ? "~" : "") + f.string(from: t)
+        if let d = delay, d >= 60 { s += " (+\(d / 60))" } else if let d = delay, d <= -60 { s += " (−\(-d / 60))" }
         return s
     }
 }
@@ -116,7 +123,16 @@ final class TransitFinder: ObservableObject {
     }
 
     @Published private(set) var state = State.off
+    /// The trip with times for the stops ahead corrected by `lag` (what the views show).
     @Published private(set) var trip: TransitTrip?
+    /// The trip as the timetable service sent it (live times where the operator publishes
+    /// them). Following and matching work on this.
+    private var feed: TransitTrip? { didSet { publishTrip() } }
+    /// How far behind (+) or ahead (−) the feed's times the train really is, in seconds,
+    /// measured from where your GPS puts you along the route. Regional feeds often lag or
+    /// have no live data at all; this is the delay as it happens.
+    @Published private(set) var lag: TimeInterval?
+    private var publishedLag: TimeInterval = 0
     /// Index into trip.stopovers of the next stop; nil after the last.
     @Published private(set) var nextIndex: Int?
     /// While checking: the leading candidate's trip.
@@ -193,7 +209,8 @@ final class TransitFinder: ObservableObject {
 
     func reset() {
         state = .off
-        trip = nil
+        feed = nil
+        lag = nil
         guess = nil
         guessId = nil
         nextIndex = nil
@@ -467,7 +484,7 @@ final class TransitFinder: ObservableObject {
                     if self.pinned { self.pendingPick = id }
                     return
                 }
-                self.trip = found
+                self.feed = found
                 self.pendingPick = nil
                 self.guess = nil
                 self.guessId = nil
@@ -501,7 +518,7 @@ final class TransitFinder: ObservableObject {
 
     /// Where you are along the trip, on the phone; every 5 s.
     private func follow(_ fix: TransitMatcher.Fix, stopped: TimeInterval) {
-        guard let trip, fix.time.timeIntervalSince(lastTrack) >= 5 else { return }
+        guard let trip = feed, fix.time.timeIntervalSince(lastTrack) >= 5 else { return }
         lastTrack = fix.time
         let frame = LocalFrame(fix.coordinate)
         // Without a shape from the feed, stop to stop.
@@ -557,6 +574,7 @@ final class TransitFinder: ObservableObject {
         }
 
         nextIndex = alongs.indices.first { alongs[$0] > me.along + 40 }
+        measureLag(trip, fix: fix, me: me.along, alongs: alongs, stopped: stopped)
         progress = line.length > 0 ? min(1, me.along / line.length) : nil
         // Past your stop (you stayed on): clear it.
         if let d = destination, alongs.indices.contains(d), nextIndex.map({ $0 > d }) ?? true,
@@ -567,7 +585,7 @@ final class TransitFinder: ObservableObject {
         }
         if let d = destination, alongs.indices.contains(d), line.length > 0 {
             destinationProgress = min(1, alongs[d] / line.length)
-            checkApproach(trip, now: fix.time, metresToGo: alongs[d] - me.along)
+            checkApproach(self.trip ?? trip, now: fix.time, metresToGo: alongs[d] - me.along)
         }
 
         // At the end of the line.
@@ -575,7 +593,43 @@ final class TransitFinder: ObservableObject {
             drop("end of the line")
             return
         }
-        if Date().timeIntervalSince(lastRefresh) > 120 { refresh() }
+        if Date().timeIntervalSince(lastRefresh) > 60 { refresh() }
+    }
+
+    /// Between stops: compare when the feed says the train passes here with now. Standing
+    /// at a station past its departure: the train is at least that late. Smoothed.
+    private func measureLag(_ trip: TransitTrip, fix: TransitMatcher.Fix, me: Double, alongs: [Double], stopped: TimeInterval) {
+        if fix.speed > 3, fix.accuracy <= 50,
+           let due = Self.due(at: me, now: fix.time, stopovers: trip.stopovers, alongs: alongs) {
+            let sample = fix.time.timeIntervalSince(due)
+            if abs(sample) < 3600 { lag = lag.map { $0 * 0.8 + sample * 0.2 } ?? sample }
+        }
+        if stopped > 20,
+           let i = alongs.indices.min(by: { abs(alongs[$0] - me) < abs(alongs[$1] - me) }),
+           abs(alongs[i] - me) < 250, let dep = trip.stopovers[i].departure {
+            let held = fix.time.timeIntervalSince(dep)
+            if held > (lag ?? 0) { lag = held }
+        }
+        if let l = lag, abs(l - publishedLag) >= 30 || (abs(l) < 60) != (abs(publishedLag) < 60) { publishTrip() }
+    }
+
+    /// The feed's trip with the stops still ahead moved by the measured lag (a minute or more).
+    private func publishTrip() {
+        guard let f = feed else {
+            if trip != nil { trip = nil }
+            publishedLag = 0
+            return
+        }
+        let l = ((lag ?? 0) / 30).rounded() * 30
+        publishedLag = lag ?? 0
+        guard abs(l) >= 60 else {
+            if trip != f { trip = f }
+            return
+        }
+        let ahead = nextIndex ?? f.stopovers.count
+        let stops = f.stopovers.enumerated().map { i, s in i >= ahead && !s.cancelled ? s.shifted(by: l) : s }
+        trip = TransitTrip(id: f.id, line: f.line, mode: f.mode, direction: f.direction, agency: f.agency,
+                           stopovers: stops, shape: f.shape)
     }
 
     /// Remind once, when your stop is the next one or under 3 minutes (or 1.5 km) away.
@@ -661,8 +715,8 @@ final class TransitFinder: ObservableObject {
             let fresh = try? await Motis.trip(id: id)
             await MainActor.run {
                 self.busy = false
-                if let fresh, self.trip?.id == id {
-                    self.trip = fresh
+                if let fresh, self.feed?.id == id {
+                    self.feed = fresh
                     // Keep your stop if the refreshed list shifted.
                     if let d = self.destination, let sid = self.destinationId,
                        !(fresh.stopovers.indices.contains(d) && fresh.stopovers[d].stop.id == sid) {
