@@ -4,7 +4,7 @@
 <dict>
 	<key>WKApplication</key>
 	<true/>
-	<key>WKBackgroundModes</key>
+	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
 	</array>

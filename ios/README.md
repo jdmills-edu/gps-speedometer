@@ -441,7 +441,7 @@ the unit always work.
 
 **Watch GPS** times a trip with the watch alone: speed, max, distance and clock. There's no
 transit, flight or landmark matching, and the gauge's scale is guessed from your top speed (walk,
-run, cycle, drive). It keeps running with the wrist down (`WKBackgroundModes: location`).
+run, cycle, drive). It keeps running with the wrist down (`UIBackgroundModes: location`; `WKBackgroundModes` only takes session types and App Store validation rejects `location` there).
 If the iPhone starts a trip, the watch shows the phone's.
 
 Without opening the app:
