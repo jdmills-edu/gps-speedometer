@@ -295,6 +295,12 @@ struct TripDetailView: View {
                               preview: SharePreview("\(trip?.name ?? "Recording").json", image: Image(systemName: "doc.text"))) {
                         Label("Export JSON", systemImage: "curlybraces")
                     }
+                    ShareLink(item: TripPictureFile(store: store, legIds: legs.map(\.id), name: trip?.name,
+                                                    title: trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording",
+                                                    unit: t.unit),
+                              preview: SharePreview("\(trip?.name ?? "Recording").png", image: Image(systemName: "photo"))) {
+                        Label("Share picture", systemImage: "photo")
+                    }
                     Button {
                         video = TripTimeline(legs: legs, points: store.points(for:))
                     } label: {

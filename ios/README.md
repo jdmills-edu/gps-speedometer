@@ -224,6 +224,11 @@ last 90 s or 2.5 m/s now.
 
 Times are ISO 8601 UTC, with `time_zone` for local display; distances in m, speeds in m/s.
 
+**Share picture** (same menu) makes a 1080×1350 PNG card for the share sheet (`TripVideo.picture`):
+the Lancetta logo, the trip's name and date, the whole route on a dark map coloured by mode
+with start and finish marked, distance, door-to-door time and top speed, a bar of time per mode
+in the order travelled with the four biggest listed, and the average speed while recording.
+
 **Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 22 s (`TripVideo.swift`):
 a muted dark map framing the route, the route drawn on in each mode's colour as the replay
 plays, a marker with the mode's symbol, and a panel with speed (in your unit), mode and
