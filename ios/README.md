@@ -419,6 +419,42 @@ rounded to 0.01° (about 1 km) before they're sent, and matching happens on the 
 follow a trip, the app fetches it by id, so the server can tell which trip you're
 following.
 
+## Apple Watch
+
+`LancettaWatch` is a watchOS 10 companion app, embedded in the iPhone app (it installs with
+it, or from the Watch app's Available Apps list). Turn the Digital Crown to move between three
+pages:
+
+- **Gauge:** the Dynamic Island's arc, colours and g chevrons, with the travel mode above the
+  speed, plus max and distance. Tap the unit to change it; that changes it on the iPhone too.
+- **Trip** (only while one is identified): the train, tram, bus or flight, the time to your
+  stop (⚑), a progress bar with the stop's red flag, and the next landmark ahead with an arrow.
+- **Controls:** Start/Stop, Reset trip, the trip clock, and **Speed from: iPhone / Watch GPS**.
+
+**Speed from iPhone** (the default) mirrors Lancetta on the phone over WatchConnectivity
+(`Speedo/WatchLink.swift`, payload `Shared/WatchSnapshot.swift`, which is the Live Activity's
+`ContentState` plus the travel mode). While the watch app is open it updates about once a
+second; otherwise the latest state waits in the application context for the next time it
+opens. Start on the watch asks the iPhone to start. iOS may not start location in the background,
+so if nothing happens within 6 s the watch says to open Lancetta on the phone. Stop, Reset and
+the unit always work.
+
+**Watch GPS** times a trip with the watch alone: speed, max, distance and clock. There's no
+transit, flight or landmark matching, and the gauge's scale is guessed from your top speed (walk,
+run, cycle, drive). It keeps running with the wrist down (`WKBackgroundModes: location`).
+If the iPhone starts a trip, the watch shows the phone's.
+
+Without opening the app:
+- **Smart Stack:** on watchOS 11 or later, the iPhone's Live Activity appears in the watch's
+  Smart Stack automatically (the island's compact view).
+- **Stop reminders:** notifications go to the watch when the iPhone is locked.
+- **Complication:** `LancettaWatchWidgets` adds a watch-face complication that opens the app
+  (circular, corner, inline or rectangular). It shows no live data, because that would need an
+  App Group between the app and the extension.
+
+Bundle IDs: `<prefix>.lancetta.watchkitapp` and `<prefix>.lancetta.watchkitapp.widgets`.
+Automatic signing registers both the first time you archive with `-allowProvisioningUpdates`.
+
 ## App icon
 
 A compass that is also a speedometer: a compass bezel with N E S W, the speed gauge

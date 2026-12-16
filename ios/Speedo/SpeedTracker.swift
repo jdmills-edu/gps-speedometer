@@ -83,6 +83,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     let transit = TransitFinder()
     /// Walking (and cycling, driving) from the motion chip, and steps on foot.
     let walk = WalkTracker()
+    /// The Apple Watch app: mirrors the gauge and runs Start, Stop and Reset from the wrist.
+    let watch = WatchLink()
     /// Recorded legs and trips, and the recorder for the leg in progress.
     let trips: TripStore
     let recorder: TripRecorder
@@ -192,6 +194,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             if let self, self.landmarks.speak { self.landmarks.announce(text) }
             self?.updateLiveActivity(force: true)
         }
+        watch.snapshot = { [unowned self] in self.watchSnapshot() }
+        watch.onCommand = { [weak self] in self?.handleWatch($0) }
+        watch.activate()
     }
 
     // MARK: Display helpers
@@ -265,6 +270,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         walkStartDistance = nil
         if let leg = recorder.end() { message = Self.savedText(leg, unit: unit) }
         endAllActivities()
+        watch.publish(force: true)
     }
 
     func reset() {
@@ -303,6 +309,24 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         tripStart = Date()
         UIApplication.shared.isIdleTimerDisabled = true
         if proEnabled { startLiveActivity() }
+        watch.publish(force: true)
+    }
+
+    // MARK: Apple Watch
+
+    func watchSnapshot() -> WatchSnapshot {
+        WatchSnapshot(state: currentState(), running: isRunning,
+                      travelLabel: travel.label, travelSymbol: travel.symbol, message: message)
+    }
+
+    private func handleWatch(_ cmd: WatchCommand) {
+        switch cmd {
+        case .start: if !isRunning { start() }
+        case .stop: if isRunning { stop() }
+        case .reset: reset()
+        case .unit: unit = unit.next
+        case .hello: break
+        }
     }
 
     // MARK: CLLocationManagerDelegate
@@ -497,6 +521,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// doesn't lapse when nothing changes (e.g. stopped at a light). A 0–60 phase change
     /// goes out at once, and a finished run expands the island with the time.
     private func updateLiveActivity(force: Bool = false) {
+        watch.publish(force: force) // the watch gets the same state, Pro or not
         guard let activity else { return }
         let state = currentState()
         let sinceLast = Date().timeIntervalSince(lastPushTime)

@@ -9,12 +9,14 @@ path = 'Speedo.xcodeproj'
 FileUtils.rm_rf(path)
 proj = Xcodeproj::Project.new(path)
 DEPLOY = '17.0'
+WATCH_DEPLOY = '10.0'
 
 # Project-level: signing values come from Config/Signing.xcconfig
 config_group = proj.main_group.new_group('Config', 'Config')
 signing = config_group.new_reference('Signing.xcconfig')
 config_group.new_reference('Speedo-Info.plist')
 config_group.new_reference('SpeedoWidgets-Info.plist')
+config_group.new_reference('LancettaWatch-Info.plist')
 proj.build_configurations.each do |c|
   c.base_configuration_reference = signing
   c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = DEPLOY
@@ -23,6 +25,9 @@ end
 
 app = proj.new_target(:application, 'Speedo', :ios, DEPLOY)
 ext = proj.new_target(:app_extension, 'SpeedoWidgets', :ios, DEPLOY)
+# Apple Watch companion (single-target watchOS app) and its watch-face complication.
+watch = proj.new_target(:application, 'LancettaWatch', :watchos, WATCH_DEPLOY)
+wext = proj.new_target(:app_extension, 'LancettaWatchWidgets', :watchos, WATCH_DEPLOY)
 
 def add_sources(proj, dir, targets)
   g = proj.main_group.new_group(dir, dir)
@@ -33,9 +38,12 @@ def add_sources(proj, dir, targets)
   g
 end
 
-add_sources(proj, 'Shared', [app, ext])
+add_sources(proj, 'Shared', [app, ext, watch])
 app_group = add_sources(proj, 'Speedo', [app])
 add_sources(proj, 'SpeedoWidgets', [ext])
+watch_group = add_sources(proj, 'LancettaWatch', [watch])
+add_sources(proj, 'LancettaWatchWidgets', [wext])
+watch.resources_build_phase.add_file_reference(watch_group.new_reference('Assets.xcassets'))
 assets = app_group.new_reference('Assets.xcassets')
 app.resources_build_phase.add_file_reference(assets)
 privacy = app_group.new_reference('PrivacyInfo.xcprivacy')
@@ -54,12 +62,23 @@ embed.symbol_dst_subfolder_spec = :plug_ins
 bf = embed.add_file_reference(ext.product_reference)
 bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 
+# Embed the watch app in the iPhone app, and the complication in the watch app
+app.add_dependency(watch)
+embed_watch = app.new_copy_files_build_phase('Embed Watch Content')
+embed_watch.symbol_dst_subfolder_spec = :products_directory
+embed_watch.dst_path = '$(CONTENTS_FOLDER_PATH)/Watch'
+embed_watch.add_file_reference(watch.product_reference).settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+watch.add_dependency(wext)
+embed_wext = watch.new_copy_files_build_phase('Embed Foundation Extensions')
+embed_wext.symbol_dst_subfolder_spec = :plug_ins
+embed_wext.add_file_reference(wext.product_reference).settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+
 common = {
   'CODE_SIGN_STYLE' => 'Automatic',
   'SWIFT_VERSION' => '5.0',
   'TARGETED_DEVICE_FAMILY' => '1',
   'MARKETING_VERSION' => '1.0',
-  'CURRENT_PROJECT_VERSION' => '14',
+  'CURRENT_PROJECT_VERSION' => '15',
   'GENERATE_INFOPLIST_FILE' => 'YES',
   'SWIFT_EMIT_LOC_STRINGS' => 'YES',
   'ENABLE_PREVIEWS' => 'YES',
@@ -91,6 +110,39 @@ ext.build_configurations.each do |c|
     'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta.widgets',
     'INFOPLIST_FILE' => 'Config/SpeedoWidgets-Info.plist',
     'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta Widgets',
+    'SKIP_INSTALL' => 'YES',
+    'APPLICATION_EXTENSION_API_ONLY' => 'YES',
+    'LD_RUNPATH_SEARCH_PATHS' => ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'],
+  )
+end
+
+watch.build_configurations.each do |c|
+  c.build_settings.merge!(common).merge!(
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
+    'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta.watchkitapp',
+    'INFOPLIST_FILE' => 'Config/LancettaWatch-Info.plist',
+    'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta',
+    'INFOPLIST_KEY_WKCompanionAppBundleIdentifier' => '$(BUNDLE_ID_PREFIX).lancetta',
+    'INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp' => 'NO',
+    'INFOPLIST_KEY_UISupportedInterfaceOrientations' => 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown',
+    'ASSETCATALOG_COMPILER_APPICON_NAME' => 'AppIcon',
+    'SDKROOT' => 'watchos',
+    'TARGETED_DEVICE_FAMILY' => '4',
+    'WATCHOS_DEPLOYMENT_TARGET' => WATCH_DEPLOY,
+    'SKIP_INSTALL' => 'YES',
+    'LD_RUNPATH_SEARCH_PATHS' => ['$(inherited)', '@executable_path/Frameworks'],
+  )
+end
+
+wext.build_configurations.each do |c|
+  c.build_settings.merge!(common).merge!(
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
+    'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta.watchkitapp.widgets',
+    'INFOPLIST_FILE' => 'Config/SpeedoWidgets-Info.plist',
+    'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta',
+    'SDKROOT' => 'watchos',
+    'TARGETED_DEVICE_FAMILY' => '4',
+    'WATCHOS_DEPLOYMENT_TARGET' => WATCH_DEPLOY,
     'SKIP_INSTALL' => 'YES',
     'APPLICATION_EXTENSION_API_ONLY' => 'YES',
     'LD_RUNPATH_SEARCH_PATHS' => ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'],

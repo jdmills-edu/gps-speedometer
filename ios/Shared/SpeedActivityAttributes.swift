@@ -1,11 +1,13 @@
+#if os(iOS)
 import ActivityKit
+#endif
 import Foundation
 
 /// Data shared between the app and the Live Activity (Dynamic Island + Lock Screen).
 /// Values are pre-formatted strings or small whole-number levels, so the widget only
 /// displays them and the app pushes an update only when something visible changes
 /// (GPS noise in the last decimal place would otherwise mean a push every second).
-struct SpeedActivityAttributes: ActivityAttributes {
+struct SpeedActivityAttributes {
     struct ContentState: Codable, Hashable {
         var speedText: String     // "54", "--"
         var maxText: String       // "71"
@@ -47,6 +49,11 @@ struct SpeedActivityAttributes: ActivityAttributes {
         var destinationProgress: Int = -1
     }
 }
+
+#if os(iOS)
+// ActivityKit is iPhone-only; the watch app uses ContentState as its message payload.
+extension SpeedActivityAttributes: ActivityAttributes {}
+#endif
 
 enum LaunchPhase: String, Codable, Hashable {
     case off, waiting, ready, running, done, aborted
