@@ -62,7 +62,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(TravelBackground(travel: t.travel))
+        .background(TravelBackground(travel: t.travel, speed: t.speed))
         .sheet(isPresented: $showPaywall) {
             PaywallView().environmentObject(store)
         }
