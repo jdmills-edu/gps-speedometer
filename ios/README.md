@@ -429,6 +429,30 @@ rounded to 0.01° (about 1 km) before they're sent, and matching happens on the 
 follow a trip, the app fetches it by id, so the server can tell which trip you're
 following.
 
+### On rails, picking by hand, and real delays
+
+- **On rails** (`RailTrack`): a track that follows a railway reads as a train before the
+  train is identified. The railway geometry and stations come with the vehicle lookups. It
+  takes about 85% of ~2 minutes of moving fixes within ~30 m of a railway; fixes worse than
+  40 m count neither way. Stops of 15 s or more help tell a train from a car:
+  - one at a station lowers the bar to 75%;
+  - two away from any station within 10 minutes (lights, junctions) raise it to 97% within
+    ~15 m, which drops a car on a road beside the tracks.
+
+  A road beside the railway with no stops can still pass, so the picker has **"I'm not on a
+  train"**, which ignores the rails for 30 minutes.
+- **Pick your train**: lists every vehicle whose route passes within ~1 km in the last and
+  next 20 minutes, one row per line and direction, ranked by:
+  1. GPS fit;
+  2. rail before road above 50 km/h;
+  3. the way you're heading;
+  4. time.
+
+  A picked (or Yes-confirmed) train is pinned. Lateness doesn't drop it, and off-route or
+  wrong-way take longer. The pick button says why a train was let go.
+- **Real delays**: while following, the delay measured from GPS (smoothed; and standing at a
+  station past its departure) shifts the stops ahead, shown as `~15:47 (+16)`.
+
 ## Deutsche Bahn live data
 
 For German trains the app also asks Deutsche Bahn's **Timetables** API (DB API Marketplace,
@@ -478,12 +502,19 @@ Without opening the app:
 - **Smart Stack:** on watchOS 11 or later, the iPhone's Live Activity appears in the watch's
   Smart Stack automatically (the island's compact view).
 - **Stop reminders:** notifications go to the watch when the iPhone is locked.
-- **Complication:** `LancettaWatchWidgets` adds a watch-face complication that opens the app
-  (circular, corner, inline or rectangular). It shows no live data, because that would need an
-  App Group between the app and the extension.
+- **Complication:** `LancettaWatchWidgets` (circular, corner, inline or rectangular). While a
+  trip runs, the watch app writes its state into the App Group `group.<prefix>.lancetta`
+  (`WatchShared/ComplicationStore.swift`). The complication then draws the same gauge as the
+  island: speed, travel mode, and the train and its next stop, or max and distance. watchOS
+  rations reloads, so reloads happen straight away for start, stop, a new vehicle or stop, or
+  a unit change, and otherwise at most once a minute. A speed goes to "--" after 2 minutes
+  without news, and the face goes back to the Lancetta shortcut after 10. Updates arrive while
+  the watch app runs, including Watch GPS with the wrist down; a phone trip with the watch app
+  closed reaches the face only when watchOS delivers the iPhone's context.
 
 Bundle IDs: `<prefix>.lancetta.watchkitapp` and `<prefix>.lancetta.watchkitapp.widgets`.
-Automatic signing registers both the first time you archive with `-allowProvisioningUpdates`.
+Automatic signing registers both, and the App Group (`Config/LancettaWatch*.entitlements`),
+the first time you archive with `-allowProvisioningUpdates`.
 
 ## App icon
 

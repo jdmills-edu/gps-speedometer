@@ -228,16 +228,29 @@ struct TransitPickerView: View {
                     } footer: {
                         Text("Vehicles whose route passes near you, best fit first. Tap yours and Lancetta follows it, with its stops and your stop reminder. The list shows the stops either side of where each one is now.")
                     }
-                } else if loading {
-                    HStack { ProgressView(); Text("Looking for vehicles near you…").foregroundStyle(.secondary) }
-                } else if failed {
-                    Text("Couldn't reach the timetable service. Check your connection and try again.")
-                        .foregroundStyle(.secondary)
-                } else if picks != nil {
-                    Text("Nothing running near you right now. Try again in a minute.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Waiting for a GPS fix…").foregroundStyle(.secondary)
+                }
+                if transit.onRails {
+                    Section {
+                        Button("I'm not on a train") {
+                            transit.notOnTrain()
+                            dismiss()
+                        }
+                    } footer: {
+                        Text("Driving beside the railway? Lancetta stops treating the tracks as yours for 30 minutes.")
+                    }
+                }
+                if picks?.isEmpty ?? true {
+                    if loading {
+                        HStack { ProgressView(); Text("Looking for vehicles near you…").foregroundStyle(.secondary) }
+                    } else if failed {
+                        Text("Couldn't reach the timetable service. Check your connection and try again.")
+                            .foregroundStyle(.secondary)
+                    } else if picks != nil {
+                        Text("Nothing running near you right now. Try again in a minute.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Waiting for a GPS fix…").foregroundStyle(.secondary)
+                    }
                 }
             }
             .navigationTitle("Pick your train")

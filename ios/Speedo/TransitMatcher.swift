@@ -232,7 +232,10 @@ struct TransitMatcher {
 /// which train. The rail geometry comes free with the vehicle lookups (each run's route
 /// between two stops), so no map data is needed. A road beside the railway (the B29 along
 /// the Rems) can come within a few tens of metres, so it takes most of the last ~2
-/// minutes of moving fixes on the rails, not a few.
+/// minutes of moving fixes on the rails, not a few. How you stop tells them apart too:
+/// trains stop at stations, cars at lights and junctions. A stop at a station makes it
+/// easier to say "train"; two stops away from any station in ten minutes make it much
+/// harder. And you can say "not on a train" (`suppress`), which holds for 30 minutes.
 struct RailTrack {
     private struct Shape {
         let coords: [CLLocationCoordinate2D]
@@ -240,16 +243,24 @@ struct RailTrack {
     }
     private var shapes: [String: Shape] = [:]
     private var order: [String] = []
-    private var hits: [(t: Date, on: Bool)] = []
+    /// Rail stations (the ends of every rail run seen), keyed to ~10 m.
+    private var stations: [String: CLLocationCoordinate2D] = [:]
+    private var hits: [(t: Date, d: Double, acc: Double)] = []
+    private var stillSince: (t: Date, c: CLLocationCoordinate2D)?
+    private var stops: [(t: Date, atStation: Bool)] = []
+    private var suppressedUntil: Date?
     private(set) var onRails = false
 
     static let roadModes: Set<String> = ["BUS", "COACH", "TRAM", "FERRY", "FUNICULAR", "AERIAL_LIFT",
                                          "AREAL_LIFT", "CABLE_CAR", "OTHER", "CAR", "WALK", "BIKE",
                                          "AIRPLANE"]
 
-    /// Keeps the rail runs' shapes (the latest 400).
+    /// Keeps the rail runs' shapes (the latest 400) and their stations.
     mutating func add(_ segments: [Motis.Segment]) {
         for s in segments where !Self.roadModes.contains(s.mode) && s.shape.count >= 2 {
+            for c in [s.from.coordinate, s.to.coordinate] {
+                stations[String(format: "%.4f,%.4f", c.latitude, c.longitude)] = c
+            }
             let key = "\(s.from.name)|\(s.to.name)|\(s.shape.count)"
             guard shapes[key] == nil else { continue }
             let lats = s.shape.map(\.latitude), lons = s.shape.map(\.longitude)
@@ -258,6 +269,7 @@ struct RailTrack {
             order.append(key)
         }
         while order.count > 400 { shapes[order.removeFirst()] = nil }
+        if stations.count > 2000 { stations = [:] }
     }
 
     /// Metres to the nearest known railway (infinity if none within about 2 km).
@@ -272,33 +284,72 @@ struct RailTrack {
         return best
     }
 
-    /// Every fix. Only moving ones count (standing in a station keeps the answer).
+    /// Metres to the nearest known station.
+    func stationDistance(_ c: CLLocationCoordinate2D) -> Double {
+        let frame = LocalFrame(c)
+        return stations.values.map { LocalLine.distance(.zero, frame.xy($0)) }.min() ?? .infinity
+    }
+
+    /// "Not on a train": rails don't count for 30 minutes.
+    mutating func suppress(at t: Date) {
+        suppressedUntil = t.addingTimeInterval(1800)
+        onRails = false
+    }
+
+    var suppressed: Bool { suppressedUntil != nil }
+
+    /// Every fix. Only moving ones count towards the share (standing in a station keeps
+    /// the answer); stops of 15 s or more are judged where they happened.
     @discardableResult
     mutating func observe(_ fix: TransitMatcher.Fix) -> Bool {
         hits.removeAll { fix.time.timeIntervalSince($0.t) > 600 }
+        stops.removeAll { fix.time.timeIntervalSince($0.t) > 900 }
+        if let u = suppressedUntil, fix.time >= u { suppressedUntil = nil }
+
+        if fix.speed < 1 {
+            if stillSince == nil { stillSince = (fix.time, fix.coordinate) }
+        } else if fix.speed > 3, let still = stillSince {
+            stillSince = nil
+            if fix.time.timeIntervalSince(still.t) >= 15, fix.accuracy <= 40 {
+                stops.append((fix.time, stationDistance(still.c) <= 300))
+            }
+        }
+
         // A blurry fix (over 40 m) can't tell the railway from the road beside it: it
         // counts neither way, and the answer stands until sharper fixes come.
-        guard fix.speed > 4, fix.accuracy <= 40 else {
-            if hits.isEmpty { onRails = false }
-            return onRails
+        if fix.speed > 4, fix.accuracy <= 40 {
+            hits.append((fix.time, distance(fix.coordinate), fix.accuracy))
+            if hits.count > 150 { hits.removeFirst(hits.count - 150) }
+        } else if hits.isEmpty {
+            onRails = false
         }
-        let tolerance = 30 + fix.accuracy / 4
-        hits.append((fix.time, distance(fix.coordinate) <= tolerance))
-        if hits.count > 150 { hits.removeFirst(hits.count - 150) }
+        guard suppressedUntil == nil else { onRails = false; return false }
+        guard fix.speed > 4, fix.accuracy <= 40 else { return onRails }
+
+        let stray = stops.filter { !$0.atStation && fix.time.timeIntervalSince($0.t) <= 600 }.count
+        let atStation = stops.contains { $0.atStation }
+        // Stopping where cars stop: only very close, nearly all the time, will do.
+        let base: Double = stray >= 2 ? 15 : 30
+        let need: Double = stray >= 2 ? 0.97 : atStation ? 0.75 : 0.85
+
         let recent = hits.suffix(120)
         let span = (recent.last?.t).flatMap { l in recent.first.map { l.timeIntervalSince($0.t) } } ?? 0
-        let share = Double(recent.filter(\.on).count) / Double(max(1, recent.count))
-        // On: 60+ moving fixes over 75 s+, 85% on the rails. Off again below 60%.
+        let on = recent.filter { $0.d <= base + $0.acc / 4 }.count
+        let share = Double(on) / Double(max(1, recent.count))
+        // On: 60+ moving fixes over 75 s+ and the share above. Off again below 60%, or
+        // straight away once stops say car.
         if onRails {
-            onRails = share >= 0.6
+            onRails = share >= (stray >= 2 ? need : 0.6)
         } else {
-            onRails = recent.count >= 60 && span >= 75 && share >= 0.85
+            onRails = recent.count >= 60 && span >= 75 && share >= need
         }
         return onRails
     }
 
     mutating func clear() {
         hits = []
+        stops = []
+        stillSince = nil
         onRails = false
     }
 }

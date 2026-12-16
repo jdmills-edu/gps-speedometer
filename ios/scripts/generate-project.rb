@@ -17,6 +17,8 @@ signing = config_group.new_reference('Signing.xcconfig')
 config_group.new_reference('Speedo-Info.plist')
 config_group.new_reference('SpeedoWidgets-Info.plist')
 config_group.new_reference('LancettaWatch-Info.plist')
+config_group.new_reference('LancettaWatch.entitlements')
+config_group.new_reference('LancettaWatchWidgets.entitlements')
 proj.build_configurations.each do |c|
   c.base_configuration_reference = signing
   c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = DEPLOY
@@ -38,11 +40,13 @@ def add_sources(proj, dir, targets)
   g
 end
 
-add_sources(proj, 'Shared', [app, ext, watch])
+add_sources(proj, 'Shared', [app, ext, watch, wext])
 app_group = add_sources(proj, 'Speedo', [app])
 add_sources(proj, 'SpeedoWidgets', [ext])
 watch_group = add_sources(proj, 'LancettaWatch', [watch])
 add_sources(proj, 'LancettaWatchWidgets', [wext])
+# The complication's live data, shared by the watch app and its widget extension (App Group).
+add_sources(proj, 'WatchShared', [watch, wext])
 watch.resources_build_phase.add_file_reference(watch_group.new_reference('Assets.xcassets'))
 assets = app_group.new_reference('Assets.xcassets')
 app.resources_build_phase.add_file_reference(assets)
@@ -78,7 +82,7 @@ common = {
   'SWIFT_VERSION' => '5.0',
   'TARGETED_DEVICE_FAMILY' => '1',
   'MARKETING_VERSION' => '1.0',
-  'CURRENT_PROJECT_VERSION' => '24',
+  'CURRENT_PROJECT_VERSION' => '25',
   'GENERATE_INFOPLIST_FILE' => 'YES',
   'SWIFT_EMIT_LOC_STRINGS' => 'YES',
   'ENABLE_PREVIEWS' => 'YES',
@@ -121,6 +125,7 @@ watch.build_configurations.each do |c|
     'PRODUCT_NAME' => '$(TARGET_NAME)',
     'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta.watchkitapp',
     'INFOPLIST_FILE' => 'Config/LancettaWatch-Info.plist',
+    'CODE_SIGN_ENTITLEMENTS' => 'Config/LancettaWatch.entitlements',
     'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta',
     'INFOPLIST_KEY_WKCompanionAppBundleIdentifier' => '$(BUNDLE_ID_PREFIX).lancetta',
     'INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp' => 'NO',
@@ -139,6 +144,7 @@ wext.build_configurations.each do |c|
     'PRODUCT_NAME' => '$(TARGET_NAME)',
     'PRODUCT_BUNDLE_IDENTIFIER' => '$(BUNDLE_ID_PREFIX).lancetta.watchkitapp.widgets',
     'INFOPLIST_FILE' => 'Config/SpeedoWidgets-Info.plist',
+    'CODE_SIGN_ENTITLEMENTS' => 'Config/LancettaWatchWidgets.entitlements',
     'INFOPLIST_KEY_CFBundleDisplayName' => 'Lancetta',
     'SDKROOT' => 'watchos',
     'TARGETED_DEVICE_FAMILY' => '4',

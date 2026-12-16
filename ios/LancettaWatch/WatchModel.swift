@@ -30,7 +30,10 @@ final class WatchModel: NSObject, ObservableObject {
     @Published private(set) var localAccuracy: Double?
     @Published private(set) var localStart = Date()
     @Published var unit: SpeedUnit {
-        didSet { UserDefaults.standard.set(unit.rawValue, forKey: "unit") }
+        didSet {
+            UserDefaults.standard.set(unit.rawValue, forKey: "unit")
+            updateComplication()
+        }
     }
 
     private let manager = CLLocationManager()
@@ -38,6 +41,8 @@ final class WatchModel: NSObject, ObservableObject {
     private var wantsLocal = false
     private var startTimeout: DispatchWorkItem?
     private var staleCheck: Timer?
+    private var complicationSaved: ComplicationState?
+    private var complicationReloaded = Date.distantPast
 
     override init() {
         let d = UserDefaults.standard
@@ -182,6 +187,27 @@ final class WatchModel: NSObject, ObservableObject {
         }
         if snap.running && !wasRunning { WKInterfaceDevice.current().play(.start) }
         if !snap.running && wasRunning { WKInterfaceDevice.current().play(.stop) }
+        updateComplication()
+    }
+
+    // MARK: Complication
+
+    /// Hands the face what this app shows: saved at most every 10 s, and the complication
+    /// reloaded at once for a start, stop, new vehicle or stop, else at most once a minute
+    /// (watchOS rations reloads).
+    func updateComplication() {
+        let m = model
+        let now = ComplicationState(state: m.s, running: running && !m.stale,
+                                    travelSymbol: travelSymbol, travelLabel: travelLabel, updated: Date())
+        let much = complicationSaved.map { now.differsMuch(from: $0) } ?? true
+        let saveDue = complicationSaved.map { now.updated.timeIntervalSince($0.updated) >= 10 } ?? true
+        guard much || saveDue else { return }
+        ComplicationStore.save(now)
+        complicationSaved = now
+        if much || now.updated.timeIntervalSince(complicationReloaded) >= 60 {
+            complicationReloaded = now.updated
+            ComplicationStore.reload()
+        }
     }
 
     // MARK: Watch GPS
@@ -236,6 +262,7 @@ final class WatchModel: NSObject, ObservableObject {
         localStart = Date()
         last = nil
         WKInterfaceDevice.current().play(.start)
+        updateComplication()
     }
 
     private func stopLocal() {
@@ -244,6 +271,7 @@ final class WatchModel: NSObject, ObservableObject {
         localRunning = false
         localSpeed = nil
         WKInterfaceDevice.current().play(.stop)
+        updateComplication()
     }
 
     private static let hasLocationBackgroundMode: Bool = {
@@ -266,6 +294,7 @@ final class WatchModel: NSObject, ObservableObject {
         } else {
             last = loc
         }
+        updateComplication()
     }
 }
 

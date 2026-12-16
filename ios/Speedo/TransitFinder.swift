@@ -350,6 +350,12 @@ final class TransitFinder: ObservableObject {
         return best.values.sorted { $0.rank > $1.rank }
     }
 
+    /// "I'm not on a train": the railway beside the road doesn't count for 30 minutes.
+    func notOnTrain() {
+        rail.suppress(at: lastFix?.time ?? Date())
+        onRails = false
+    }
+
     /// "I'm on this one": follow it now, whatever the matcher thought.
     func choose(_ id: String) {
         rejected.remove(id)
