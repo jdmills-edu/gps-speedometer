@@ -226,3 +226,79 @@ struct TransitMatcher {
         return exp(-pow(p.offset / tx, 2)) * exp(-pow(lag / tt, 2)) * heading
     }
 }
+
+
+/// "You're on rails": your track hugs railway lines, even before (or without) knowing
+/// which train. The rail geometry comes free with the vehicle lookups (each run's route
+/// between two stops), so no map data is needed. A road beside the railway (the B29 along
+/// the Rems) can come within a few tens of metres, so it takes most of the last ~2
+/// minutes of moving fixes on the rails, not a few.
+struct RailTrack {
+    private struct Shape {
+        let coords: [CLLocationCoordinate2D]
+        let minLat, maxLat, minLon, maxLon: Double
+    }
+    private var shapes: [String: Shape] = [:]
+    private var order: [String] = []
+    private var hits: [(t: Date, on: Bool)] = []
+    private(set) var onRails = false
+
+    static let roadModes: Set<String> = ["BUS", "COACH", "TRAM", "FERRY", "FUNICULAR", "AERIAL_LIFT",
+                                         "AREAL_LIFT", "CABLE_CAR", "OTHER", "CAR", "WALK", "BIKE",
+                                         "AIRPLANE"]
+
+    /// Keeps the rail runs' shapes (the latest 400).
+    mutating func add(_ segments: [Motis.Segment]) {
+        for s in segments where !Self.roadModes.contains(s.mode) && s.shape.count >= 2 {
+            let key = "\(s.from.name)|\(s.to.name)|\(s.shape.count)"
+            guard shapes[key] == nil else { continue }
+            let lats = s.shape.map(\.latitude), lons = s.shape.map(\.longitude)
+            shapes[key] = Shape(coords: s.shape, minLat: lats.min()!, maxLat: lats.max()!,
+                                minLon: lons.min()!, maxLon: lons.max()!)
+            order.append(key)
+        }
+        while order.count > 400 { shapes[order.removeFirst()] = nil }
+    }
+
+    /// Metres to the nearest known railway (infinity if none within about 2 km).
+    func distance(_ c: CLLocationCoordinate2D) -> Double {
+        let m = 0.02
+        let frame = LocalFrame(c)
+        var best = Double.infinity
+        for s in shapes.values where c.latitude >= s.minLat - m && c.latitude <= s.maxLat + m
+            && c.longitude >= s.minLon - m * 1.5 && c.longitude <= s.maxLon + m * 1.5 {
+            best = min(best, LocalLine(s.coords, frame: frame).project(.zero).offset)
+        }
+        return best
+    }
+
+    /// Every fix. Only moving ones count (standing in a station keeps the answer).
+    @discardableResult
+    mutating func observe(_ fix: TransitMatcher.Fix) -> Bool {
+        hits.removeAll { fix.time.timeIntervalSince($0.t) > 600 }
+        // A blurry fix (over 40 m) can't tell the railway from the road beside it: it
+        // counts neither way, and the answer stands until sharper fixes come.
+        guard fix.speed > 4, fix.accuracy <= 40 else {
+            if hits.isEmpty { onRails = false }
+            return onRails
+        }
+        let tolerance = 30 + fix.accuracy / 4
+        hits.append((fix.time, distance(fix.coordinate) <= tolerance))
+        if hits.count > 150 { hits.removeFirst(hits.count - 150) }
+        let recent = hits.suffix(120)
+        let span = (recent.last?.t).flatMap { l in recent.first.map { l.timeIntervalSince($0.t) } } ?? 0
+        let share = Double(recent.filter(\.on).count) / Double(max(1, recent.count))
+        // On: 60+ moving fixes over 75 s+, 85% on the rails. Off again below 60%.
+        if onRails {
+            onRails = share >= 0.6
+        } else {
+            onRails = recent.count >= 60 && span >= 75 && share >= 0.85
+        }
+        return onRails
+    }
+
+    mutating func clear() {
+        hits = []
+        onRails = false
+    }
+}

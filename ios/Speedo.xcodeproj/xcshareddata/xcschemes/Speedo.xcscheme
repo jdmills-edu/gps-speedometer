@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "7DDCC44CB4423175531B0A70"
+               BlueprintIdentifier = "41F734F74801823009FB8CC2"
                BuildableName = "Speedo.app"
                BlueprintName = "Speedo"
                ReferencedContainer = "container:Speedo.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7DDCC44CB4423175531B0A70"
+            BlueprintIdentifier = "41F734F74801823009FB8CC2"
             BuildableName = "Speedo.app"
             BlueprintName = "Speedo"
             ReferencedContainer = "container:Speedo.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7DDCC44CB4423175531B0A70"
+            BlueprintIdentifier = "41F734F74801823009FB8CC2"
             BuildableName = "Speedo.app"
             BlueprintName = "Speedo"
             ReferencedContainer = "container:Speedo.xcodeproj">
@@ -73,7 +73,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7DDCC44CB4423175531B0A70"
+            BlueprintIdentifier = "41F734F74801823009FB8CC2"
             BuildableName = "Speedo.app"
             BlueprintName = "Speedo"
             ReferencedContainer = "container:Speedo.xcodeproj">

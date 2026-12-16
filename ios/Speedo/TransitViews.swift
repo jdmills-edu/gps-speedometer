@@ -270,7 +270,8 @@ struct PickTransitButton: View {
 
     var body: some View {
         Button { picking = true } label: {
-            Label("On a train, tram or bus? Pick it", systemImage: "tram.fill")
+            Label(transit.onRails ? "On a train · Pick which one" : "On a train, tram or bus? Pick it",
+                  systemImage: transit.onRails ? "train.side.front.car" : "tram.fill")
                 .font(.footnote.weight(.semibold))
                 .frame(maxWidth: .infinity)
         }

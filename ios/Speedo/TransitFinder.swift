@@ -124,6 +124,9 @@ final class TransitFinder: ObservableObject {
     /// On foot (motion chip): don't look for vehicles to match; a brisk walk or a GPS
     /// jump past 3 m/s near a bus route would otherwise guess you onto the bus.
     var onFoot = false
+    /// Your track follows a railway, matched or not: you're on a train.
+    @Published private(set) var onRails = false
+    private var rail = RailTrack()
     /// How far along the trip you are, 0…1.
     @Published private(set) var progress: Double?
     /// The stop you're getting off at (index into trip.stopovers), picked in the stop list.
@@ -330,6 +333,8 @@ final class TransitFinder: ObservableObject {
         let stopped = stoppedSince.map { t.timeIntervalSince($0) } ?? 0
         let fix = TransitMatcher.Fix(coordinate: location.coordinate, time: t, course: course,
                                      speed: speed, accuracy: max(location.horizontalAccuracy, 5))
+        if onFoot { rail.clear() } else { rail.observe(fix) }
+        if rail.onRails != onRails { onRails = rail.onRails }
 
         if state == .found {
             if stopped > 600 { reset(); return } // ten minutes still: you've got off
@@ -366,9 +371,13 @@ final class TransitFinder: ObservableObject {
                     return
                 }
                 let best = self.matcher.observe(segments, fix: fix, ignoring: self.rejected)
+                self.rail.add(segments)
                 // Nothing near (in a car, say): back off to every 2, then 5 minutes.
                 self.quietPolls = best < 0.3 ? self.quietPolls + 1 : 0
-                let interval: TimeInterval = self.quietPolls < 4 ? 30 : self.quietPolls < 10 ? 120 : 300
+                var interval: TimeInterval = self.quietPolls < 4 ? 30 : self.quietPolls < 10 ? 120 : 300
+                // Beside a railway, keep the rail geometry coming as you move along it (the
+                // lookup box is ~2.5 km across), and keep trying to name the train.
+                if self.rail.distance(fix.coordinate) < 150 { interval = min(interval, 60) }
                 self.nextPoll = fix.time.addingTimeInterval(interval)
                 self.apply(self.matcher.verdict())
             }

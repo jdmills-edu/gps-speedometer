@@ -131,6 +131,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         if proEnabled, let guess = transit.guess, walk.activity != .foot, fastWithin(120, over: 6) {
             return Travel(transitMode: guess.mode)
         }
+        // Not named yet, but your track follows a railway: a train, not the road beside it.
+        if proEnabled, transit.onRails, walk.activity != .foot { return .train }
         switch walk.activity {
         case .foot where steadySpeed < 5.5: return .walking
         case .cycling:
