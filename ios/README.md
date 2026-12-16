@@ -228,6 +228,9 @@ Times are ISO 8601 UTC, with `time_zone` for local display; distances in m, spee
 the Lancetta logo, the trip's name and date, the whole route on a dark map coloured by mode
 with start and finish marked, distance, door-to-door time and top speed, a bar of time per mode
 in the order travelled with the four biggest listed, and the average speed while recording.
+It is made when the trip opens (the menu says "Preparing picture…" until then) and shared as
+plain PNG data with an empty title, so apps like Messages send just the image, with no file
+name typed into the message. Saving to Photos uses `NSPhotoLibraryAddUsageDescription`.
 
 **Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 22 s (`TripVideo.swift`):
 a muted dark map framing the route, the route drawn on in each mode's colour as the replay

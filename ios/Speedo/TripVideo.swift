@@ -366,7 +366,7 @@ extension TripVideo {
     /// the whole route coloured by mode, then distance, time door to door, top speed and the time
     /// spent in each mode.
     @MainActor
-    static func picture(timeline tl: TripTimeline, summary e: TripExport, unit: SpeedUnit, title: String) async throws -> URL {
+    static func picture(timeline tl: TripTimeline, summary e: TripExport, unit: SpeedUnit, title: String) async throws -> TripPicture {
         guard tl.samples.count >= 2 else { throw Failure.empty }
         let size = CGSize(width: 1080, height: 1350)
         let routeArea = CGRect(x: 90, y: 300, width: size.width - 180, height: size.height - 300 - 520)
@@ -385,8 +385,9 @@ extension TripVideo {
             let ctx = r.cgContext
             snapshot.image.draw(in: CGRect(origin: .zero, size: size))
             painter.drawWholeRoute(ctx)
-            fadeBand(ctx, size: size, top: true, height: 330)
-            fadeBand(ctx, size: size, top: false, height: 600)
+            // Solid enough under the text that map labels don't show through.
+            fadeBand(ctx, size: size, top: true, height: 340, solid: 230)
+            fadeBand(ctx, size: size, top: false, height: 720, solid: 500)
 
             // Logo and wordmark.
             let left: CGFloat = 64, right = size.width - 64
@@ -459,10 +460,8 @@ extension TripVideo {
                  size: 26, weight: .medium, color: UIColor(white: 1, alpha: 0.5), at: CGPoint(x: left, y: size.height - 84),
                  width: right - left)
         }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(fileName(title, e.start).replacingOccurrences(of: ".mp4", with: ".png"))
-        try png.write(to: url, options: .atomic)
-        return url
+        guard let image = UIImage(data: png) else { throw Failure.empty }
+        return TripPicture(png: png, image: image)
     }
 
     private static func duration(_ s: Double) -> String {
@@ -470,9 +469,12 @@ extension TripVideo {
         return m < 60 ? "\(max(m, 1)) min" : "\(m / 60) h \(m % 60) min"
     }
 
-    private static func fadeBand(_ ctx: CGContext, size: CGSize, top: Bool, height: CGFloat) {
-        let colors = [UIColor.black.withAlphaComponent(0.88).cgColor, UIColor.black.withAlphaComponent(0).cgColor] as CFArray
-        guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+    /// Dark from the edge for `solid` points, then fading out by `height`.
+    private static func fadeBand(_ ctx: CGContext, size: CGSize, top: Bool, height: CGFloat, solid: CGFloat) {
+        let dark = UIColor(white: 0.04, alpha: 0.94).cgColor
+        let colors = [dark, dark, UIColor.black.withAlphaComponent(0).cgColor] as CFArray
+        guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                 locations: [0, solid / height, 1]) else { return }
         let y0 = top ? 0 : size.height, y1 = top ? height : size.height - height
         ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: y0), end: CGPoint(x: 0, y: y1), options: [])
     }
@@ -494,26 +496,23 @@ extension TripVideo {
     }
 }
 
-/// The picture (TripVideo.picture), made when the share sheet asks for it.
-struct TripPictureFile: Transferable {
-    let store: TripStore
-    let legIds: [UUID]
-    let name: String?
-    let title: String
-    let unit: SpeedUnit
+/// The trip picture, shared as plain PNG data: no file name, so Messages and the like send just
+/// the image with nothing typed into the message.
+struct TripPicture: Transferable {
+    let png: Data
+    let image: UIImage
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .png) { f in
-            let url = try await Task { @MainActor in
-                let legs = f.legIds.compactMap(f.store.leg).sorted { $0.start < $1.start }
-                guard let e = f.store.export(legIds: f.legIds, name: f.name, app: TripJSONFile.appVersion) else {
-                    throw TripVideo.Failure.empty
-                }
-                let tl = TripTimeline(legs: legs, points: f.store.points(for:))
-                return try await TripVideo.picture(timeline: tl, summary: e, unit: f.unit, title: f.title)
-            }.value
-            return SentTransferredFile(url)
-        }
+        DataRepresentation(exportedContentType: .png) { $0.png }
+    }
+
+    /// Renders the picture for these legs (TripVideo.picture).
+    @MainActor
+    static func make(store: TripStore, legIds: [UUID], name: String?, title: String, unit: SpeedUnit) async throws -> TripPicture {
+        let legs = legIds.compactMap(store.leg).sorted { $0.start < $1.start }
+        guard let e = store.export(legIds: legIds, name: name, app: TripJSONFile.appVersion) else { throw TripVideo.Failure.empty }
+        let tl = TripTimeline(legs: legs, points: store.points(for:))
+        return try await TripVideo.picture(timeline: tl, summary: e, unit: unit, title: title)
     }
 }
 

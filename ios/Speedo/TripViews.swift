@@ -226,6 +226,13 @@ struct TripJSONFile: Transferable {
     }
 }
 
+/// What the share picture depends on: remade when any of it changes.
+private struct PictureKey: Equatable {
+    let legs: [LegSummary]
+    let name: String?
+    let unit: SpeedUnit
+}
+
 /// A leg or a trip on the map, coloured by mode, with gaps dashed, and a replay.
 struct TripDetailView: View {
     let tripId: UUID?
@@ -245,6 +252,7 @@ struct TripDetailView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var video: TripTimeline?
+    @State private var picture: TripPicture?
     private let tick = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
     private var trip: Trip? { tripId.flatMap { id in store.trips.first { $0.id == id } } }
@@ -295,11 +303,13 @@ struct TripDetailView: View {
                               preview: SharePreview("\(trip?.name ?? "Recording").json", image: Image(systemName: "doc.text"))) {
                         Label("Export JSON", systemImage: "curlybraces")
                     }
-                    ShareLink(item: TripPictureFile(store: store, legIds: legs.map(\.id), name: trip?.name,
-                                                    title: trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording",
-                                                    unit: t.unit),
-                              preview: SharePreview("\(trip?.name ?? "Recording").png", image: Image(systemName: "photo"))) {
-                        Label("Share picture", systemImage: "photo")
+                    if let picture {
+                        // No title: the picture goes out on its own, with no text added to the message.
+                        ShareLink(item: picture, preview: SharePreview("", image: Image(uiImage: picture.image))) {
+                            Label("Share picture", systemImage: "photo")
+                        }
+                    } else {
+                        Label("Preparing picture…", systemImage: "photo")
                     }
                     Button {
                         video = TripTimeline(legs: legs, points: store.points(for:))
@@ -318,6 +328,12 @@ struct TripDetailView: View {
             build()
         }
         .onChange(of: legs) { build() }
+        .task(id: PictureKey(legs: legs, name: trip?.name, unit: t.unit)) {
+            picture = nil
+            picture = try? await TripPicture.make(store: store, legIds: legs.map(\.id), name: trip?.name,
+                                                  title: trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording",
+                                                  unit: t.unit)
+        }
         .onReceive(tick) { _ in
             guard playing, let end = frames.last?.vt else { return }
             vt = min(end, vt + rate / 30)

@@ -6,6 +6,8 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lancetta uses your location to measure speed, distance and heading, and to find landmarks ahead of you.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Lancetta saves the trip pictures and videos you choose to share to your photo library.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Lancetta uses motion activity to tell when you're walking, so it can show steps and pace instead of acceleration.</string>
 	<key>NSSupportsLiveActivities</key>
