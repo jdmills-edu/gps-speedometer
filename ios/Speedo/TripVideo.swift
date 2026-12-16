@@ -1,0 +1,400 @@
+import AVFoundation
+import AVKit
+import MapKit
+import SwiftUI
+import UIKit
+
+/// The trip as a short video: the route drawn on as the replay plays, coloured by how you
+/// travelled, a marker riding along, and the speed, mode, time of day and distance on top.
+/// Portrait 1080×1920, 30 fps, about 20 s whatever the trip's length (TripTimeline.clock).
+enum TripVideo {
+    struct Options {
+        var size = CGSize(width: 1080, height: 1920)
+        var fps: Int32 = 30
+        var seconds = 20.0
+        var hold = 2.0              // the finished route stays on screen at the end
+        var unit: SpeedUnit = .kmh
+        var title = "Trip"
+    }
+
+    enum Failure: Error { case empty, snapshot, writer(String) }
+
+    /// Renders to a temporary .mp4 and returns its URL. `progress` gets 0…1 on the main actor.
+    @MainActor
+    static func render(timeline tl: TripTimeline, options o: Options,
+                       progress: @escaping @Sendable @MainActor (Double) -> Void) async throws -> URL {
+        guard tl.samples.count >= 2 else { throw Failure.empty }
+
+        // Base map: the whole route with room around it, below the title and above the panel.
+        let mapRect = CGRect(x: 0, y: 0, width: o.size.width, height: o.size.height)
+        let routeArea = CGRect(x: 90, y: 330, width: o.size.width - 180, height: o.size.height - 330 - 560)
+        let snapshot = try await baseMap(tl, size: o.size, routeArea: routeArea)
+        let pts = tl.samples.map { snapshot.point(for: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon)) }
+        let base = snapshot.image
+        // Frames are drawn and encoded off the main thread; cancelling the sheet stops it.
+        let job = Task.detached(priority: .userInitiated) {
+            try await encode(tl, pts: pts, base: base, mapRect: mapRect, options: o, progress: progress)
+        }
+        return try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+    }
+
+    private static func encode(_ tl: TripTimeline, pts: [CGPoint], base: UIImage, mapRect: CGRect, options o: Options,
+                               progress: @escaping @Sendable @MainActor (Double) -> Void) async throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(TripVideo.fileName(o.title, tl.samples.first!.date))
+        try? FileManager.default.removeItem(at: url)
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(o.size.width),
+            AVVideoHeightKey: Int(o.size.height),
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 8_000_000,
+                                              AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: Int(o.size.width),
+            kCVPixelBufferHeightKey as String: Int(o.size.height),
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+        ])
+        guard writer.canAdd(input) else { throw Failure.writer("input") }
+        writer.add(input)
+        guard writer.startWriting() else { throw Failure.writer(writer.error?.localizedDescription ?? "start") }
+        writer.startSession(atSourceTime: .zero)
+
+        let clock = tl.clock(videoSeconds: o.seconds)
+        let total = Int((o.seconds + o.hold) * Double(o.fps))
+        let painter = Painter(tl: tl, pts: pts, base: base, options: o, mapRect: mapRect)
+
+        for f in 0..<total {
+            try Task.checkCancellation()
+            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+            guard let pool = adaptor.pixelBufferPool else { throw Failure.writer("pool") }
+            var buf: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buf)
+            guard let buf else { throw Failure.writer("buffer") }
+            let t = Double(f) / Double(o.fps)
+            let vt = t >= o.seconds ? tl.duration : clock(t)
+            painter.draw(into: buf, vt: vt, fraction: min(1, t / o.seconds))
+            if !adaptor.append(buf, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: o.fps)) {
+                throw Failure.writer(writer.error?.localizedDescription ?? "append")
+            }
+            if f % 15 == 0 { await progress(Double(f) / Double(total)) }
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw Failure.writer(writer.error?.localizedDescription ?? "finish") }
+        await progress(1)
+        return url
+    }
+
+    static func fileName(_ title: String, _ start: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        let safe = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: "-")
+        return "Lancetta \(f.string(from: start)) \(safe).mp4"
+    }
+
+    /// A dark map snapshot framing the route inside `routeArea` of a `size` frame.
+    private static func baseMap(_ tl: TripTimeline, size: CGSize, routeArea: CGRect) async throws -> MKMapSnapshotter.Snapshot {
+        var rect = MKMapRect.null
+        for s in tl.samples {
+            let p = MKMapPoint(CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon))
+            rect = rect.union(MKMapRect(x: p.x, y: p.y, width: 0, height: 0))
+        }
+        // At least ~400 m across, so a stroll around the block isn't a pixel-art zoom.
+        let minSide = 400 * MKMapPointsPerMeterAtLatitude(tl.samples[0].lat)
+        if rect.width < minSide { rect = rect.insetBy(dx: -(minSide - rect.width) / 2, dy: 0) }
+        if rect.height < minSide { rect = rect.insetBy(dx: 0, dy: -(minSide - rect.height) / 2) }
+        // Grow the rect so the route fills routeArea and the frame's aspect holds.
+        let scale = max(rect.width / routeArea.width, rect.height / routeArea.height)
+        let full = MKMapRect(x: rect.midX - (routeArea.midX) * scale,
+                             y: rect.midY - (routeArea.midY) * scale,
+                             width: size.width * scale, height: size.height * scale)
+        let opts = MKMapSnapshotter.Options()
+        opts.mapRect = full
+        opts.size = size
+        opts.scale = 1
+        opts.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
+        opts.pointOfInterestFilter = .excludingAll
+        let config = MKStandardMapConfiguration(emphasisStyle: .muted)
+        config.pointOfInterestFilter = .excludingAll
+        opts.preferredConfiguration = config
+        return try await MKMapSnapshotter(options: opts).start()
+    }
+
+    /// Draws one frame. Kept apart so the precomputed bits (route points, colours, fonts) are
+    /// made once.
+    private final class Painter {
+        let tl: TripTimeline
+        let pts: [CGPoint]
+        let base: UIImage
+        let o: Options
+        let mapRect: CGRect
+        let colors: [String: UIColor]
+        let modeRuns: [(mode: String, from: Double, to: Double)]   // as fractions of the video
+
+        init(tl: TripTimeline, pts: [CGPoint], base: UIImage, options: Options, mapRect: CGRect) {
+            self.tl = tl
+            self.pts = pts
+            self.base = base
+            self.o = options
+            self.mapRect = mapRect
+            var c: [String: UIColor] = [:]
+            for s in tl.samples where c[s.mode] == nil { c[s.mode] = UIColor(Travel(raw: s.mode).color) }
+            colors = c
+            // Mode bar: where each mode sits on the video's own timeline.
+            let clock = tl.clock(videoSeconds: 1)
+            var runs: [(String, Double, Double)] = []
+            let steps = 400
+            for i in 0...steps {
+                let f = Double(i) / Double(steps)
+                guard let m = tl.moment(at: clock(f)) else { continue }
+                if let last = runs.last, last.0 == m.mode { runs[runs.count - 1].2 = f } else { runs.append((m.mode, f, f)) }
+            }
+            modeRuns = runs.map { (mode: $0.0, from: $0.1, to: $0.2) }
+        }
+
+        func color(_ mode: String) -> UIColor { colors[mode] ?? .systemBlue }
+
+        func draw(into buf: CVPixelBuffer, vt: Double, fraction: Double) {
+            CVPixelBufferLockBaseAddress(buf, [])
+            defer { CVPixelBufferUnlockBaseAddress(buf, []) }
+            guard let ctx = CGContext(data: CVPixelBufferGetBaseAddress(buf),
+                                      width: CVPixelBufferGetWidth(buf), height: CVPixelBufferGetHeight(buf),
+                                      bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buf),
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                          | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
+            // UIKit coordinates: origin top left.
+            ctx.translateBy(x: 0, y: o.size.height)
+            ctx.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(ctx)
+            defer { UIGraphicsPopContext() }
+
+            base.draw(in: mapRect)
+            guard let m = tl.moment(at: vt) else { return }
+            let here = point(m, vt)
+
+            // The route still to come, faint; gaps between legs dashed.
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            stroke(ctx, from: 0, to: pts.count - 1, end: nil, width: 7, alpha: 0.28)
+            // The route so far, in each mode's colour, with a soft glow.
+            ctx.saveGState()
+            ctx.setShadow(offset: .zero, blur: 18, color: UIColor.black.withAlphaComponent(0.6).cgColor)
+            stroke(ctx, from: 0, to: m.index, end: here, width: 11, alpha: 1)
+            ctx.restoreGState()
+
+            // Start flag.
+            dot(ctx, pts[0], r: 13, fill: .white, ring: UIColor(white: 0.1, alpha: 1))
+
+            // The marker: a disc in the mode's colour with its symbol.
+            let c = color(m.mode)
+            let r: CGFloat = 46
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: 6), blur: 20, color: UIColor.black.withAlphaComponent(0.5).cgColor)
+            dot(ctx, here, r: r, fill: c, ring: .white, ringWidth: 6)
+            ctx.restoreGState()
+            if let img = UIImage(systemName: Travel(raw: m.mode).symbol,
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .bold))?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let s = img.size
+                img.draw(in: CGRect(x: here.x - s.width / 2, y: here.y - s.height / 2, width: s.width, height: s.height))
+            }
+
+            header(ctx)
+            panel(ctx, m, fraction: fraction)
+        }
+
+        /// The marker's place on screen, between the points either side of `vt`.
+        private func point(_ m: TripTimeline.Moment, _ vt: Double) -> CGPoint {
+            let a = pts[m.index]
+            guard m.index + 1 < pts.count, tl.samples[m.index + 1].leg == m.leg else { return a }
+            let sa = tl.samples[m.index], sb = tl.samples[m.index + 1]
+            let u = sb.vt > sa.vt ? max(0, min(1, (vt - sa.vt) / (sb.vt - sa.vt))) : 0
+            let b = pts[m.index + 1]
+            return CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
+        }
+
+        /// Strokes samples from…to (and on to `end`, which lies just past `to` in the same leg):
+        /// one path per run of the same mode, a dashed straight line across each gap between legs.
+        private func stroke(_ ctx: CGContext, from: Int, to: Int, end: CGPoint?, width: CGFloat, alpha: CGFloat) {
+            guard to >= from else { return }
+            var i = from
+            while true {
+                let mode = tl.samples[i].mode, leg = tl.samples[i].leg
+                let path = CGMutablePath()
+                path.move(to: pts[i])
+                var j = i
+                while j < to, tl.samples[j + 1].leg == leg {
+                    j += 1
+                    path.addLine(to: pts[j])
+                    if tl.samples[j].mode != mode { break }
+                }
+                if j == to, let end { path.addLine(to: end) }
+                ctx.setLineDash(phase: 0, lengths: [])
+                ctx.setStrokeColor(color(mode).withAlphaComponent(alpha).cgColor)
+                ctx.setLineWidth(width)
+                ctx.addPath(path)
+                ctx.strokePath()
+                if j == to { break }
+                if tl.samples[j + 1].leg != leg {
+                    ctx.setStrokeColor(UIColor(white: 0.85, alpha: alpha * 0.6).cgColor)
+                    ctx.setLineWidth(width * 0.45)
+                    ctx.setLineDash(phase: 0, lengths: [width, width * 1.6])
+                    ctx.move(to: pts[j])
+                    ctx.addLine(to: pts[j + 1])
+                    ctx.strokePath()
+                    ctx.setLineDash(phase: 0, lengths: [])
+                    i = j + 1
+                } else {
+                    i = j      // the next mode starts where this one ended
+                }
+            }
+        }
+
+        private func dot(_ ctx: CGContext, _ p: CGPoint, r: CGFloat, fill: UIColor, ring: UIColor, ringWidth: CGFloat = 4) {
+            let rect = CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)
+            ctx.setFillColor(fill.cgColor)
+            ctx.fillEllipse(in: rect)
+            ctx.setStrokeColor(ring.cgColor)
+            ctx.setLineWidth(ringWidth)
+            ctx.strokeEllipse(in: rect.insetBy(dx: ringWidth / 2, dy: ringWidth / 2))
+        }
+
+        private func fade(_ ctx: CGContext, top: Bool, height: CGFloat) {
+            let colors = [UIColor.black.withAlphaComponent(0.85).cgColor, UIColor.black.withAlphaComponent(0).cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+            let y0 = top ? 0 : o.size.height, y1 = top ? height : o.size.height - height
+            ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: y0), end: CGPoint(x: 0, y: y1), options: [])
+        }
+
+        private func text(_ s: String, _ font: UIFont, _ color: UIColor, at p: CGPoint, align: NSTextAlignment = .left, width: CGFloat = 900) {
+            let para = NSMutableParagraphStyle()
+            para.alignment = align
+            para.lineBreakMode = .byTruncatingTail
+            let a = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: para])
+            let x = align == .right ? p.x - width : p.x
+            a.draw(in: CGRect(x: x, y: p.y, width: width, height: font.lineHeight * 1.2))
+        }
+
+        private func header(_ ctx: CGContext) {
+            fade(ctx, top: true, height: 330)
+            let first = tl.samples.first!.date
+            text(o.title, .systemFont(ofSize: 64, weight: .heavy), .white, at: CGPoint(x: 72, y: 110), width: o.size.width - 144)
+            text(first.formatted(.dateTime.weekday(.wide).day().month(.wide).year()),
+                 .systemFont(ofSize: 38, weight: .medium), UIColor(white: 1, alpha: 0.7), at: CGPoint(x: 72, y: 196))
+        }
+
+        private func panel(_ ctx: CGContext, _ m: TripTimeline.Moment, fraction: Double) {
+            fade(ctx, top: false, height: 640)
+            let left: CGFloat = 72, right = o.size.width - 72
+            let c = color(m.mode)
+
+            // Speed, big.
+            let speed = o.unit.format(m.speed)
+            let speedFont = UIFont.monospacedDigitSystemFont(ofSize: 190, weight: .heavy)
+            text(speed, speedFont, .white, at: CGPoint(x: left - 8, y: o.size.height - 600))
+            let w = (speed as NSString).size(withAttributes: [.font: speedFont]).width
+            text(o.unit.rawValue, .systemFont(ofSize: 52, weight: .bold), UIColor(white: 1, alpha: 0.7),
+                 at: CGPoint(x: left + w + 10, y: o.size.height - 455))
+
+            // Mode, and the vehicle if known ("RE 1").
+            let travel = Travel(raw: m.mode)
+            let mode = [travel.label ?? "Stopped", m.label].compactMap { $0 }.joined(separator: " · ")
+            let pill = CGRect(x: left, y: o.size.height - 360, width: 30, height: 30)
+            ctx.setFillColor(c.cgColor)
+            ctx.fillEllipse(in: pill)
+            text(mode, .systemFont(ofSize: 48, weight: .semibold), .white, at: CGPoint(x: left + 48, y: o.size.height - 372), width: o.size.width - 200)
+
+            // Time of day and distance so far.
+            let clockFont = UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .medium)
+            text(m.date.formatted(date: .omitted, time: .shortened), clockFont, UIColor(white: 1, alpha: 0.85),
+                 at: CGPoint(x: left, y: o.size.height - 290))
+            let d = m.distance / o.unit.metersPerDistanceUnit
+            text((d < 10 ? String(format: "%.1f", d) : String(Int(d.rounded()))) + " " + o.unit.distanceLabel,
+                 clockFont, UIColor(white: 1, alpha: 0.85), at: CGPoint(x: right, y: o.size.height - 290), align: .right)
+
+            // Progress bar in mode colours.
+            let bar = CGRect(x: left, y: o.size.height - 200, width: right - left, height: 14)
+            ctx.saveGState()
+            ctx.addPath(UIBezierPath(roundedRect: bar, cornerRadius: 7).cgPath)
+            ctx.clip()
+            ctx.setFillColor(UIColor(white: 1, alpha: 0.18).cgColor)
+            ctx.fill(bar)
+            for run in modeRuns where run.from < fraction {
+                let x0 = bar.minX + bar.width * run.from
+                let x1 = bar.minX + bar.width * min(fraction, max(run.to, run.from + 0.0025))
+                ctx.setFillColor(color(run.mode).cgColor)
+                ctx.fill(CGRect(x: x0, y: bar.minY, width: x1 - x0, height: bar.height))
+            }
+            ctx.restoreGState()
+
+            text("LANCETTA", .systemFont(ofSize: 30, weight: .black), UIColor(white: 1, alpha: 0.5),
+                 at: CGPoint(x: right, y: o.size.height - 140), align: .right)
+        }
+    }
+}
+
+/// Makes the video with a progress bar, plays it back, and offers it to the share sheet.
+struct TripVideoSheet: View {
+    let timeline: TripTimeline
+    let title: String
+    let unit: SpeedUnit
+    @Environment(\.dismiss) private var dismiss
+    @State private var progress = 0.0
+    @State private var url: URL?
+    @State private var failed: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                if let url {
+                    VideoPlayer(player: AVPlayer(url: url))
+                        .aspectRatio(9 / 16, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    ShareLink(item: url) {
+                        Label("Share video", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.speedoRed)
+                } else if let failed {
+                    ContentUnavailableView("Couldn't make the video", systemImage: "exclamationmark.triangle",
+                                           description: Text(failed))
+                } else {
+                    Spacer()
+                    ProgressView(value: progress) {
+                        Text("Making the video…")
+                    } currentValueLabel: {
+                        Text("\(Int(progress * 100))%")
+                    }
+                    .tint(.speedoRed)
+                    Text("Keep Lancetta open while it renders.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
+            .padding()
+            .navigationTitle("Video")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .task {
+            do {
+                url = try await TripVideo.render(timeline: timeline,
+                                                 options: .init(unit: unit, title: title)) { progress = $0 }
+            } catch is CancellationError {
+            } catch {
+                failed = "\(error)"
+            }
+        }
+    }
+}

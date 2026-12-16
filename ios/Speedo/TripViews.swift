@@ -244,6 +244,7 @@ struct TripDetailView: View {
     @State private var rate = 60.0
     @State private var renaming = false
     @State private var newName = ""
+    @State private var video: TripTimeline?
     private let tick = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
     private var trip: Trip? { tripId.flatMap { id in store.trips.first { $0.id == id } } }
@@ -294,6 +295,11 @@ struct TripDetailView: View {
                               preview: SharePreview("\(trip?.name ?? "Recording").json", image: Image(systemName: "doc.text"))) {
                         Label("Export JSON", systemImage: "curlybraces")
                     }
+                    Button {
+                        video = TripTimeline(legs: legs, points: store.points(for:))
+                    } label: {
+                        Label("Make a video", systemImage: "film")
+                    }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
@@ -310,6 +316,13 @@ struct TripDetailView: View {
             guard playing, let end = frames.last?.vt else { return }
             vt = min(end, vt + rate / 30)
             if vt >= end { playing = false }
+        }
+        .sheet(isPresented: Binding(get: { video != nil }, set: { if !$0 { video = nil } })) {
+            if let video {
+                TripVideoSheet(timeline: video,
+                               title: trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording",
+                               unit: t.unit)
+            }
         }
         .alert("Rename trip", isPresented: $renaming) {
             TextField("Name", text: $newName)

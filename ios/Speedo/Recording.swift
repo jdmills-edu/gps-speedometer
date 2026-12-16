@@ -564,3 +564,124 @@ extension TripStore {
         return file
     }
 }
+
+// MARK: - Animation timeline
+
+/// The trip as the video plays it: every point on one clock that runs through the legs and
+/// skips the gaps (as the in-app replay does), with distance so far, so any moment of the
+/// video maps to a place, a speed, a mode and a time of day.
+struct TripTimeline {
+    struct Sample {
+        var vt: Double            // seconds on the replay clock
+        var date: Date
+        var lat: Double
+        var lon: Double
+        var speed: Double         // m/s
+        var mode: String
+        var label: String?
+        var distance: Double      // m so far, gaps not counted
+        var leg: Int
+    }
+
+    /// What's on screen at one moment.
+    struct Moment {
+        var index: Int            // last sample at or before
+        var lat: Double
+        var lon: Double
+        var speed: Double
+        var mode: String
+        var label: String?
+        var date: Date
+        var distance: Double
+        var leg: Int
+    }
+
+    let samples: [Sample]
+    var duration: Double { samples.last?.vt ?? 0 }
+
+    init(legs: [LegSummary], points: (UUID) -> [TrackPoint]) {
+        var out: [Sample] = []
+        var offset = 0.0
+        var dist = 0.0
+        for (li, leg) in legs.sorted(by: { $0.start < $1.start }).enumerated() {
+            let pts = points(leg.id)
+            guard let first = pts.first else { continue }
+            if let last = out.last { offset = last.vt + 1 }
+            var prev: TrackPoint?
+            for p in pts {
+                if let q = prev {
+                    dist += Self.metres(q.lat, q.lon, p.lat, p.lon)
+                }
+                prev = p
+                let span = leg.spans.last { $0.start <= p.t } ?? leg.spans.first
+                out.append(Sample(vt: offset + (p.t - first.t), date: p.date, lat: p.lat, lon: p.lon,
+                                  speed: Double(p.v), mode: span?.travel ?? "driving", label: span?.label,
+                                  distance: dist, leg: li))
+            }
+        }
+        samples = out
+    }
+
+    /// The moment at `vt` on the replay clock, interpolated between points within a leg.
+    func moment(at vt: Double) -> Moment? {
+        guard let first = samples.first else { return nil }
+        guard vt > first.vt else { return Self.moment(0, first) }
+        // Binary search: the last sample at or before vt.
+        var lo = 0, hi = samples.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if samples[mid].vt <= vt { lo = mid } else { hi = mid - 1 }
+        }
+        let a = samples[lo]
+        guard lo + 1 < samples.count, samples[lo + 1].leg == a.leg else { return Self.moment(lo, a) }
+        let b = samples[lo + 1]
+        let u = b.vt > a.vt ? (vt - a.vt) / (b.vt - a.vt) : 0
+        return Moment(index: lo, lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u,
+                      speed: a.speed + (b.speed - a.speed) * u, mode: a.mode, label: a.label,
+                      date: a.date.addingTimeInterval((b.vt - a.vt) * u),
+                      distance: a.distance + (b.distance - a.distance) * u, leg: a.leg)
+    }
+
+    private static func moment(_ i: Int, _ s: Sample) -> Moment {
+        Moment(index: i, lat: s.lat, lon: s.lon, speed: s.speed, mode: s.mode, label: s.label,
+               date: s.date, distance: s.distance, leg: s.leg)
+    }
+
+    /// Replay clock for video time: the trip squeezed into `seconds`, but slower through
+    /// stretches with things happening (mode changes), so a 2 h walk with a 6 min train
+    /// doesn't pass the train in a blink: each mode segment gets at least `minShare`.
+    func clock(videoSeconds seconds: Double, minShare: Double = 0.08) -> (Double) -> Double {
+        // Mode runs on the replay clock.
+        var runs: [(from: Double, to: Double)] = []
+        for (i, s) in samples.enumerated() {
+            if i == 0 || s.mode != samples[i - 1].mode || s.leg != samples[i - 1].leg {
+                runs.append((s.vt, s.vt))
+            } else {
+                runs[runs.count - 1].to = s.vt
+            }
+        }
+        let total = max(1, duration)
+        // Each run's share of the video: its share of the trip, at least minShare, renormalised.
+        var shares = runs.map { max(($0.to - $0.from) / total, minShare) }
+        let sum = shares.reduce(0, +)
+        shares = shares.map { $0 / sum }
+        var starts: [Double] = []
+        var acc = 0.0
+        for s in shares { starts.append(acc); acc += s }
+        return { t in
+            let f = max(0, min(1, t / seconds))
+            guard let i = starts.lastIndex(where: { $0 <= f }), !runs.isEmpty else { return 0 }
+            let u = shares[i] > 0 ? (f - starts[i]) / shares[i] : 0
+            let r = runs[i]
+            // Between runs (a gap) the clock jumps: that's the skip.
+            return r.from + (r.to - r.from) * min(1, u)
+        }
+    }
+
+    static func metres(_ la1: Double, _ lo1: Double, _ la2: Double, _ lo2: Double) -> Double {
+        let r = 6_371_000.0, p1 = la1 * .pi / 180, p2 = la2 * .pi / 180
+        let dp = p2 - p1, dl = (lo2 - lo1) * .pi / 180
+        let h = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
+        return 2 * r * asin(min(1, h.squareRoot()))
+    }
+}

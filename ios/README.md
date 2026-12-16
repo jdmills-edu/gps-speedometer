@@ -224,6 +224,15 @@ last 90 s or 2.5 m/s now.
 
 Times are ISO 8601 UTC, with `time_zone` for local display; distances in m, speeds in m/s.
 
+**Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 22 s (`TripVideo.swift`):
+a muted dark map framing the route, the route drawn on in each mode's colour as the replay
+plays, a marker with the mode's symbol, and a panel with speed (in your unit), mode and
+vehicle, time of day, distance so far and a progress bar coloured by mode. The trip is squeezed
+into 20 s but every mode run gets at least 8% of it (`TripTimeline.clock`), so a 6-minute train
+ride between long walks doesn't flash by; gaps between legs are skipped. The last 2 s hold on
+the finished route. It renders off the main thread with a progress bar, then plays in the sheet
+with a share button.
+
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 
 ### Travel modes: theme, gauge and panels

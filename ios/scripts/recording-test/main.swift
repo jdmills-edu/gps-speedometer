@@ -182,4 +182,22 @@ check(file.lastPathComponent.hasPrefix("Lancetta ") && file.lastPathComponent.ha
 let roundTrip = try? { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return try d.decode(TripExport.self, from: data) }()
 check(roundTrip?.legs[0].points.count == pts.count, "decodes as TripExport")
 
+// Animation timeline over the exported trip: 2 legs, walk + train, then walk.
+let tl = TripTimeline(legs: store6.legs(of: combined), points: store6.points(for:))
+check(tl.samples.count == store6.points(for: e1.id).count + store6.points(for: e2.id).count, "timeline has every point")
+let gapAt = tl.samples.firstIndex { $0.leg == 1 }!
+check(tl.samples[gapAt].vt - tl.samples[gapAt - 1].vt == 1, "gap skipped on the replay clock")
+let mid = tl.moment(at: tl.samples[10].vt + 0.5)!
+check(mid.index == 10 && mid.lat > tl.samples[10].lat && mid.lat < tl.samples[11].lat, "moment interpolates")
+check(abs(tl.samples.last!.distance - (e1.distance + e2.distance)) < 200, "distance so far ~ legs' distance (\(Int(tl.samples.last!.distance)) vs \(Int(e1.distance + e2.distance)))")
+let clk = tl.clock(videoSeconds: 20)
+check(clk(0) == 0 && abs(clk(20) - tl.duration) < 1, "clock spans the trip")
+var prevV = -1.0, mono = true
+for i in 0...200 { let v = clk(Double(i) / 10); if v < prevV { mono = false }; prevV = v }
+check(mono, "clock never runs backwards")
+// The 5-min walk at the start of a 23-min replay still gets >= 8% of the video.
+let walkEnd = tl.samples.first { $0.mode == "train" }!.vt
+let firstTrainVideo = (0...2000).map { Double($0) / 100 }.first { clk($0) >= walkEnd }!
+check(firstTrainVideo >= 0.08 * 20 - 0.05, "short modes get screen time (train starts at \(firstTrainVideo) s of 20)")
+
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")
