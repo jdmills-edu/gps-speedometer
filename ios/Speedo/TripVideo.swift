@@ -62,11 +62,8 @@ enum TripVideo {
 
     private static func encode(_ tl: TripTimeline, pts: [CGPoint], base: UIImage, endCard: UIImage?, mapRect: CGRect, options o: Options,
                                progress: @escaping @Sendable @MainActor (Double) -> Void) async throws -> URL {
-        var url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Lancetta-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        url = url.appendingPathComponent(fileName(o.title, tl.samples.first!.date, "mp4"))
-        try? FileManager.default.removeItem(at: url)
+        // Replaces the last video: only one is ever kept (ShareFiles).
+        let url = try ShareFiles.fresh(.video).appendingPathComponent(fileName(o.title, tl.samples.first!.date, "mp4"))
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         // The index goes at the front of the file, so Messages and the like can start playing
         // (and upload) it without reading to the end first.
@@ -437,7 +434,7 @@ extension TripVideo {
             statsCard(r.cgContext, size: size, base: snapshot.image, painter: painter, tl: tl, summary: e, unit: unit, title: title)
         }
         guard let image = UIImage(data: png) else { throw Failure.empty }
-        return try TripPicture(png: png, image: image, fileName: fileName(title, e.start, "png"))
+        return TripPicture(png: png, image: image, fileName: fileName(title, e.start, "png"))
     }
 
     /// The trip card: map, whole route, logo, title, date and stats. The share picture is one of
@@ -554,22 +551,18 @@ extension TripVideo {
     }
 }
 
-/// The trip picture: the PNG, written to its own temporary folder as
-/// "Lancetta <date> <name>.png" so it can be shared as a file (FileShare), like the video.
+/// The trip picture, kept in memory. It's written to disk only when shared (`file()`), as
+/// "Lancetta <date> <name>.png", replacing the last picture shared (ShareFiles).
 struct TripPicture {
     let png: Data
     let image: UIImage
-    let url: URL
+    let fileName: String
 
-    init(png: Data, image: UIImage, fileName: String) throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Lancetta-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(fileName)
+    /// Writes the PNG for the share sheet and returns its URL.
+    func file() throws -> URL {
+        let url = try ShareFiles.fresh(.picture).appendingPathComponent(fileName)
         try png.write(to: url, options: .atomic)
-        self.png = png
-        self.image = image
-        self.url = url
+        return url
     }
 
     /// Renders the picture for these legs (TripVideo.picture).
@@ -636,6 +629,8 @@ struct TripVideoSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
             }
         }
+        // The video goes when the sheet closes: anything shared from it was copied by then.
+        .onDisappear { ShareFiles.clear(.video) }
         .task {
             do {
                 let options = TripVideo.Options(unit: unit, title: title, summary: summary)
@@ -721,5 +716,39 @@ final class FileShareItem: NSObject, UIActivityItemSource {
             m.iconProvider = NSItemProvider(object: preview)
         }
         return m
+    }
+}
+
+/// The files made for sharing live in tmp/Lancetta/<kind>/, and each new one replaces the last
+/// of its kind, so at most one picture, one video and one JSON export sit on disk. The video
+/// also goes when its sheet closes, and the whole folder (with older builds' tmp/Lancetta-<uuid>
+/// folders) is cleared at launch. The share sheet has copied a file by the time it's replaced.
+enum ShareFiles {
+    enum Kind: String { case picture, video, json }
+
+    static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("Lancetta", isDirectory: true) }
+
+    /// An empty folder for a new file of this kind; the previous one is deleted.
+    static func fresh(_ kind: Kind) throws -> URL {
+        let dir = root.appendingPathComponent(kind.rawValue, isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func clear(_ kind: Kind) {
+        try? FileManager.default.removeItem(at: root.appendingPathComponent(kind.rawValue, isDirectory: true))
+    }
+
+    /// Everything shared before, and what builds up to 33 left behind (tmp/Lancetta-<uuid>/,
+    /// tmp/Lancetta <date>.json).
+    static func clearAll() {
+        let fm = FileManager.default
+        try? fm.removeItem(at: root)
+        let tmp = fm.temporaryDirectory
+        for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? []
+        where name.hasPrefix("Lancetta-") || (name.hasPrefix("Lancetta ") && name.hasSuffix(".json")) {
+            try? fm.removeItem(at: tmp.appendingPathComponent(name))
+        }
     }
 }

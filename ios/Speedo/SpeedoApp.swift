@@ -6,6 +6,11 @@ struct SpeedoApp: App {
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        // Files made for sharing in an earlier run are no longer needed.
+        ShareFiles.clearAll()
+    }
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG

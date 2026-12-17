@@ -559,7 +559,12 @@ extension TripStore {
         df.dateFormat = name == nil ? "yyyy-MM-dd HH.mm" : "yyyy-MM-dd"
         let safe = (name ?? "").components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
         let base = "Lancetta \(df.string(from: x.start))" + (safe.isEmpty ? "" : " \(safe)")
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(base + ".json")
+        // tmp/Lancetta/json/, emptied first so only the latest export is kept (ShareFiles in
+        // TripVideo.swift owns tmp/Lancetta and clears it at launch).
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Lancetta/json", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+        guard (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return nil }
+        let file = dir.appendingPathComponent(base + ".json")
         guard (try? data.write(to: file, options: .atomic)) != nil else { return nil }
         return file
     }

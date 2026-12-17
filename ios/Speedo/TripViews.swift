@@ -306,7 +306,9 @@ struct TripDetailView: View {
                     if let picture {
                         // The PNG file alone, like the video: no text is added to the message.
                         Button {
-                            FileShare.present(url: picture.url, type: .png, preview: picture.image)
+                            if let url = try? picture.file() {
+                                FileShare.present(url: url, type: .png, preview: picture.image)
+                            }
                         } label: {
                             Label("Share picture", systemImage: "photo")
                         }

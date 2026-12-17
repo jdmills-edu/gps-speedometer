@@ -249,6 +249,10 @@ sends it as a playable video with no text, and the sheet offers Save Video. (A S
 with an empty-title preview sent it as an extension-less "Video" file that Quick Look wouldn't play.)
 The MP4 is H.264, tagged Rec. 709, with its index at the front of the file.
 
+Files made for sharing live in `tmp/Lancetta/<picture|video|json>/` (`ShareFiles`): each new one
+replaces the last of its kind, the video goes when its sheet closes, and the folder is cleared
+at launch. The picture is kept in memory and written only when shared.
+
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 
 ### Travel modes: theme, gauge and panels
