@@ -345,7 +345,8 @@ struct TripDetailView: View {
             if let video {
                 TripVideoSheet(timeline: video,
                                title: trip?.name ?? legs.first.map { Fmt.day($0.start) } ?? "Recording",
-                               unit: t.unit)
+                               unit: t.unit,
+                               summary: store.export(legIds: legs.map(\.id), name: trip?.name, app: TripJSONFile.appVersion))
             }
         }
         .alert("Rename trip", isPresented: $renaming) {

@@ -14,9 +14,18 @@ enum TripVideo {
         var size = CGSize(width: 1080, height: 1920)
         var fps: Int32 = 30
         var seconds = 20.0
-        var hold = 2.0              // the finished route stays on screen at the end
+        var hold = 2.0              // the finished route stays on screen at the end (no summary)
         var unit: SpeedUnit = .kmh
         var title = "Trip"
+        /// With a summary the video ends on the share picture's stats card: it fades in over the
+        /// finished route, then stays for `cardSeconds`.
+        var summary: TripExport?
+        var cardFade = 0.6
+        var cardSeconds = 5.0
+
+        /// Everything after the route has finished drawing.
+        var tail: Double { summary == nil ? hold : cardFade + cardSeconds }
+        var totalSeconds: Double { seconds + tail }
     }
 
     enum Failure: Error { case empty, snapshot, writer(String) }
@@ -33,14 +42,25 @@ enum TripVideo {
         let snapshot = try await baseMap(tl, size: o.size, routeArea: routeArea)
         let pts = tl.samples.map { snapshot.point(for: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon)) }
         let base = snapshot.image
+        // The closing stats card, drawn once over this same map so the route doesn't move.
+        var endCard: UIImage?
+        if let e = o.summary {
+            let painter = Painter(tl: tl, pts: pts, base: base, options: o, mapRect: mapRect)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            endCard = UIGraphicsImageRenderer(size: o.size, format: format).image { r in
+                statsCard(r.cgContext, size: o.size, base: base, painter: painter, tl: tl, summary: e, unit: o.unit, title: o.title)
+            }
+        }
         // Frames are drawn and encoded off the main thread; cancelling the sheet stops it.
         let job = Task.detached(priority: .userInitiated) {
-            try await encode(tl, pts: pts, base: base, mapRect: mapRect, options: o, progress: progress)
+            try await encode(tl, pts: pts, base: base, endCard: endCard, mapRect: mapRect, options: o, progress: progress)
         }
         return try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
     }
 
-    private static func encode(_ tl: TripTimeline, pts: [CGPoint], base: UIImage, mapRect: CGRect, options o: Options,
+    private static func encode(_ tl: TripTimeline, pts: [CGPoint], base: UIImage, endCard: UIImage?, mapRect: CGRect, options o: Options,
                                progress: @escaping @Sendable @MainActor (Double) -> Void) async throws -> URL {
         var url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Lancetta-\(UUID().uuidString)", isDirectory: true)
@@ -76,7 +96,7 @@ enum TripVideo {
         writer.startSession(atSourceTime: .zero)
 
         let clock = tl.clock(videoSeconds: o.seconds)
-        let total = Int((o.seconds + o.hold) * Double(o.fps))
+        let total = Int(o.totalSeconds * Double(o.fps))
         let painter = Painter(tl: tl, pts: pts, base: base, options: o, mapRect: mapRect)
 
         for f in 0..<total {
@@ -89,6 +109,9 @@ enum TripVideo {
             let t = Double(f) / Double(o.fps)
             let vt = t >= o.seconds ? tl.duration : clock(t)
             painter.draw(into: buf, vt: vt, fraction: min(1, t / o.seconds))
+            if let endCard, t >= o.seconds {
+                painter.overlay(endCard, alpha: min(1, (t - o.seconds) / o.cardFade), into: buf)
+            }
             if !adaptor.append(buf, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: o.fps)) {
                 throw Failure.writer(writer.error?.localizedDescription ?? "append")
             }
@@ -189,6 +212,23 @@ enum TripVideo {
                 .withTintColor(.white, renderingMode: .alwaysOriginal) {
                 img.draw(at: CGPoint(x: end.x - img.size.width / 2, y: end.y - img.size.height / 2))
             }
+        }
+
+        /// Draws `image` over the frame already in `buf` (the closing stats card fading in).
+        func overlay(_ image: UIImage, alpha: Double, into buf: CVPixelBuffer) {
+            CVPixelBufferLockBaseAddress(buf, [])
+            defer { CVPixelBufferUnlockBaseAddress(buf, []) }
+            guard let ctx = CGContext(data: CVPixelBufferGetBaseAddress(buf),
+                                      width: CVPixelBufferGetWidth(buf), height: CVPixelBufferGetHeight(buf),
+                                      bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buf),
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                          | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
+            ctx.translateBy(x: 0, y: o.size.height)
+            ctx.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(ctx)
+            defer { UIGraphicsPopContext() }
+            image.draw(in: CGRect(origin: .zero, size: o.size), blendMode: .normal, alpha: CGFloat(alpha))
         }
 
         func draw(into buf: CVPixelBuffer, vt: Double, fraction: Double) {
@@ -394,86 +434,92 @@ extension TripVideo {
         format.scale = 1
         format.opaque = true
         let png = UIGraphicsImageRenderer(size: size, format: format).pngData { r in
-            let ctx = r.cgContext
-            snapshot.image.draw(in: CGRect(origin: .zero, size: size))
-            painter.drawWholeRoute(ctx)
-            // Solid enough under the text that map labels don't show through.
-            fadeBand(ctx, size: size, top: true, height: 340, solid: 230)
-            fadeBand(ctx, size: size, top: false, height: 720, solid: 500)
-
-            // Logo and wordmark.
-            let left: CGFloat = 64, right = size.width - 64
-            if let logo = UIImage(named: "PaywallIcon") {
-                let rect = CGRect(x: left, y: 56, width: 88, height: 88)
-                ctx.saveGState()
-                ctx.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 20).cgPath)
-                ctx.clip()
-                logo.draw(in: rect)
-                ctx.restoreGState()
-            }
-            card(NSAttributedString(string: "LANCETTA", attributes: [
-                .font: UIFont.systemFont(ofSize: 40, weight: .black), .foregroundColor: UIColor.white, .kern: 6]),
-                 at: CGPoint(x: left + 112, y: 76))
-            card(e.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year()), size: 32,
-                 weight: .medium, color: UIColor(white: 1, alpha: 0.7), at: CGPoint(x: right, y: 84), align: .right, width: 400)
-            card(title, size: 60, weight: .heavy, color: .white, at: CGPoint(x: left, y: 170), width: size.width - 2 * left)
-
-            // Stats.
-            let d = e.distance_m / unit.metersPerDistanceUnit
-            let stats: [(String, String)] = [
-                ((d < 10 ? String(format: "%.1f", d) : String(Int(d.rounded()))) + " " + unit.distanceLabel, "DISTANCE"),
-                (duration(e.door_to_door_s), "DOOR TO DOOR"),
-                (unit.format(e.max_speed_mps) + " " + unit.rawValue, "TOP SPEED"),
-            ]
-            let col = (right - left) / 3
-            for (i, st) in stats.enumerated() {
-                let x = left + col * CGFloat(i)
-                card(st.0, size: 58, weight: .heavy, color: .white, at: CGPoint(x: x, y: size.height - 470), width: col - 16, mono: true)
-                card(st.1, size: 24, weight: .bold, color: UIColor(white: 1, alpha: 0.55), at: CGPoint(x: x, y: size.height - 392), width: col - 16)
-            }
-
-            // Time per mode: a bar, then the biggest four with their symbols.
-            let modes = e.modes.filter { $0.seconds >= 30 && $0.mode != Travel.idle.rawValue }
-            let total = max(1, modes.map(\.seconds).reduce(0, +))
-            let bar = CGRect(x: left, y: size.height - 300, width: right - left, height: 18)
-            ctx.saveGState()
-            ctx.addPath(UIBezierPath(roundedRect: bar, cornerRadius: 9).cgPath)
-            ctx.clip()
-            ctx.setFillColor(UIColor(white: 1, alpha: 0.18).cgColor)
-            ctx.fill(bar)
-            // In the order travelled, so the bar reads like the trip.
-            var x = bar.minX
-            var order: [String] = []
-            for s in tl.samples where order.last != s.mode && !order.contains(s.mode) { order.append(s.mode) }
-            for m in order {
-                guard let mt = modes.first(where: { $0.mode == m }) else { continue }
-                let w = bar.width * mt.seconds / total
-                ctx.setFillColor(painter.color(m).cgColor)
-                ctx.fill(CGRect(x: x, y: bar.minY, width: w, height: bar.height))
-                x += w
-            }
-            ctx.restoreGState()
-            let chipW = (right - left) / 4
-            for (i, mt) in modes.prefix(4).enumerated() {
-                let travel = Travel(raw: mt.mode)
-                let cx = left + chipW * CGFloat(i)
-                if let img = UIImage(systemName: travel.symbol,
-                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 34, weight: .bold))?
-                    .withTintColor(painter.color(mt.mode), renderingMode: .alwaysOriginal) {
-                    img.draw(at: CGPoint(x: cx, y: size.height - 248))
-                }
-                card(duration(mt.seconds), size: 32, weight: .semibold, color: .white,
-                     at: CGPoint(x: cx, y: size.height - 196), width: chipW - 12, mono: true)
-                card(travel.rawValue.capitalized, size: 24, weight: .medium, color: UIColor(white: 1, alpha: 0.55),
-                     at: CGPoint(x: cx, y: size.height - 154), width: chipW - 12)
-            }
-            let avg = e.recorded_s > 0 ? e.distance_m / e.recorded_s : 0
-            card("Avg \(unit.format(avg)) \(unit.rawValue) while recording · \(e.legs.count == 1 ? "1 leg" : "\(e.legs.count) legs")",
-                 size: 26, weight: .medium, color: UIColor(white: 1, alpha: 0.5), at: CGPoint(x: left, y: size.height - 84),
-                 width: right - left)
+            statsCard(r.cgContext, size: size, base: snapshot.image, painter: painter, tl: tl, summary: e, unit: unit, title: title)
         }
         guard let image = UIImage(data: png) else { throw Failure.empty }
         return try TripPicture(png: png, image: image, fileName: fileName(title, e.start, "png"))
+    }
+
+    /// The trip card: map, whole route, logo, title, date and stats. The share picture is one of
+    /// these (1080×1350), and the video ends on one drawn over its own map (1080×1920).
+    private static func statsCard(_ ctx: CGContext, size: CGSize, base: UIImage, painter: Painter, tl: TripTimeline,
+                                  summary e: TripExport, unit: SpeedUnit, title: String) {
+        base.draw(in: CGRect(origin: .zero, size: size))
+        painter.drawWholeRoute(ctx)
+        // Solid enough under the text that map labels don't show through.
+        fadeBand(ctx, size: size, top: true, height: 340, solid: 230)
+        fadeBand(ctx, size: size, top: false, height: 720, solid: 500)
+
+        // Logo and wordmark.
+        let left: CGFloat = 64, right = size.width - 64
+        if let logo = UIImage(named: "PaywallIcon") {
+            let rect = CGRect(x: left, y: 56, width: 88, height: 88)
+            ctx.saveGState()
+            ctx.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 20).cgPath)
+            ctx.clip()
+            logo.draw(in: rect)
+            ctx.restoreGState()
+        }
+        card(NSAttributedString(string: "LANCETTA", attributes: [
+            .font: UIFont.systemFont(ofSize: 40, weight: .black), .foregroundColor: UIColor.white, .kern: 6]),
+             at: CGPoint(x: left + 112, y: 76))
+        card(e.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year()), size: 32,
+             weight: .medium, color: UIColor(white: 1, alpha: 0.7), at: CGPoint(x: right, y: 84), align: .right, width: 400)
+        card(title, size: 60, weight: .heavy, color: .white, at: CGPoint(x: left, y: 170), width: size.width - 2 * left)
+
+        // Stats.
+        let d = e.distance_m / unit.metersPerDistanceUnit
+        let stats: [(String, String)] = [
+            ((d < 10 ? String(format: "%.1f", d) : String(Int(d.rounded()))) + " " + unit.distanceLabel, "DISTANCE"),
+            (duration(e.door_to_door_s), "DOOR TO DOOR"),
+            (unit.format(e.max_speed_mps) + " " + unit.rawValue, "TOP SPEED"),
+        ]
+        let col = (right - left) / 3
+        for (i, st) in stats.enumerated() {
+            let x = left + col * CGFloat(i)
+            card(st.0, size: 58, weight: .heavy, color: .white, at: CGPoint(x: x, y: size.height - 470), width: col - 16, mono: true)
+            card(st.1, size: 24, weight: .bold, color: UIColor(white: 1, alpha: 0.55), at: CGPoint(x: x, y: size.height - 392), width: col - 16)
+        }
+
+        // Time per mode: a bar, then the biggest four with their symbols.
+        let modes = e.modes.filter { $0.seconds >= 30 && $0.mode != Travel.idle.rawValue }
+        let total = max(1, modes.map(\.seconds).reduce(0, +))
+        let bar = CGRect(x: left, y: size.height - 300, width: right - left, height: 18)
+        ctx.saveGState()
+        ctx.addPath(UIBezierPath(roundedRect: bar, cornerRadius: 9).cgPath)
+        ctx.clip()
+        ctx.setFillColor(UIColor(white: 1, alpha: 0.18).cgColor)
+        ctx.fill(bar)
+        // In the order travelled, so the bar reads like the trip.
+        var x = bar.minX
+        var order: [String] = []
+        for s in tl.samples where order.last != s.mode && !order.contains(s.mode) { order.append(s.mode) }
+        for m in order {
+            guard let mt = modes.first(where: { $0.mode == m }) else { continue }
+            let w = bar.width * mt.seconds / total
+            ctx.setFillColor(painter.color(m).cgColor)
+            ctx.fill(CGRect(x: x, y: bar.minY, width: w, height: bar.height))
+            x += w
+        }
+        ctx.restoreGState()
+        let chipW = (right - left) / 4
+        for (i, mt) in modes.prefix(4).enumerated() {
+            let travel = Travel(raw: mt.mode)
+            let cx = left + chipW * CGFloat(i)
+            if let img = UIImage(systemName: travel.symbol,
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 34, weight: .bold))?
+                .withTintColor(painter.color(mt.mode), renderingMode: .alwaysOriginal) {
+                img.draw(at: CGPoint(x: cx, y: size.height - 248))
+            }
+            card(duration(mt.seconds), size: 32, weight: .semibold, color: .white,
+                 at: CGPoint(x: cx, y: size.height - 196), width: chipW - 12, mono: true)
+            card(travel.rawValue.capitalized, size: 24, weight: .medium, color: UIColor(white: 1, alpha: 0.55),
+                 at: CGPoint(x: cx, y: size.height - 154), width: chipW - 12)
+        }
+        let avg = e.recorded_s > 0 ? e.distance_m / e.recorded_s : 0
+        card("Avg \(unit.format(avg)) \(unit.rawValue) while recording · \(e.legs.count == 1 ? "1 leg" : "\(e.legs.count) legs")",
+             size: 26, weight: .medium, color: UIColor(white: 1, alpha: 0.5), at: CGPoint(x: left, y: size.height - 84),
+             width: right - left)
     }
 
     private static func duration(_ s: Double) -> String {
@@ -541,6 +587,8 @@ struct TripVideoSheet: View {
     let timeline: TripTimeline
     let title: String
     let unit: SpeedUnit
+    /// The trip's stats, for the closing card (same as the share picture's).
+    let summary: TripExport?
     @Environment(\.dismiss) private var dismiss
     @State private var progress = 0.0
     @State private var url: URL?
@@ -590,13 +638,14 @@ struct TripVideoSheet: View {
         }
         .task {
             do {
-                url = try await TripVideo.render(timeline: timeline,
-                                                 options: .init(unit: unit, title: title)) { progress = $0 }
+                let options = TripVideo.Options(unit: unit, title: title, summary: summary)
+                url = try await TripVideo.render(timeline: timeline, options: options) { progress = $0 }
                 if let url {
-                    // The finished route, for the share sheet's preview.
+                    // The share sheet's preview: the closing stats card (or the finished route).
                     let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     gen.appliesPreferredTrackTransform = true
-                    if let cg = try? await gen.image(at: CMTime(seconds: 21, preferredTimescale: 30)).image {
+                    let at = CMTime(seconds: options.totalSeconds - 0.5, preferredTimescale: 30)
+                    if let cg = try? await gen.image(at: at).image {
                         thumbnail = UIImage(cgImage: cg)
                     }
                 }
