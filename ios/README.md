@@ -215,7 +215,8 @@ last 90 s or 2.5 m/s now.
 
 **Export.** The share button on a trip or leg → **Export JSON** writes
 `Lancetta <date> <name>.json` (format `lancetta.trip`, version 1, `TripExport` in
-`Recording.swift`):
+`Recording.swift`) and shares just that file, with no message text (`FileShare`, like the
+picture and video):
 - the summary: distance, recorded and door-to-door time, top speed;
 - time per mode;
 - the gaps between legs;
@@ -254,7 +255,7 @@ The MP4 is H.264, tagged Rec. 709, with its index at the front of the file.
 
 Files made for sharing live in `tmp/Lancetta/<picture|video|json>/` (`ShareFiles`): each new one
 replaces the last of its kind, the video goes when its sheet closes, and the folder is cleared
-at launch. The picture is kept in memory and written only when shared.
+at launch, along with every other `Lancetta…` item older builds left in tmp's top level. The picture is kept in memory and written only when shared.
 
 `scripts/recording-test/run.sh` tests the recorder and store on Linux.
 
