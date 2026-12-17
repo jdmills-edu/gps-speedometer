@@ -35,8 +35,6 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
 | `Speedo/SpeedTracker.swift` | Core Location, trip stats (same rules as the web app), starts, updates and ends the Live Activity |
 | `Speedo/ContentView.swift` | The app screen |
 | `Speedo/Acceleration.swift` | Live g-meter and 0–60 timer (same rules as `accel.js` in the web app) |
-| `Speedo/Estimates.swift` | Speed without GPS: from the timetable of the vehicle you're on, or the accelerometer (see below) |
-| `Speedo/MotionFeed.swift` | Device motion at 25 Hz for those estimates |
 | `Speedo/DemoDrive.swift` | Debug builds only: a made-up drive for checking the screen in the Simulator |
 | `Speedo/IslandGallery.swift` | Debug builds only: pictures of the Live Activity in every state (see below) |
 | `SpeedoWidgets/SpeedLiveActivity.swift` | Puts the island views into the Dynamic Island (compact, minimal, expanded) and on the Lock Screen |
@@ -47,88 +45,12 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
 - With **Precise Location** off for Lancetta (Settings › Lancetta › Location), iOS gives
   positions only to within kilometres, so the fix is always "Weak". Lancetta says so on
   Start and asks for precise location for the trip.
-- A GPS speed counts on its own accuracy (±4 m/s), not the position's: in a train the
-  position is often ±100 m or worse while the Doppler speed is fine.
 - Location keeps running in the background (blue location pill in the status bar)
   until you tap **Stop**. That is what keeps the island updating.
 - The Live Activity updates at most once a second, when a shown number changes, and
   every 10 seconds otherwise so it doesn't go stale while you're stopped.
 - If the app is killed, the island shows `--` after 30 seconds instead of a stale speed,
   and the next launch cleans it up.
-
-## Speed without GPS: estimates
-
-In a tunnel, an underground station or a train whose roof blocks the sky, GPS often has no
-speed to give. After 3 seconds without a usable GPS speed (no fix, a fix worse than 100 m,
-or a Doppler speed GPS itself rates worse than ±4 m/s), Lancetta shows an **estimate**
-instead of `--`, from one of two sources (`Estimates.swift`):
-
-- **Timetable** (Pro, once the train, tram or bus you're on has been identified): its stop
-  times, shifted by the delay measured from your GPS before the signal went, say where it
-  should be now. Between two stops the speed follows a trapezoid: speeding up at the usual
-  rate for the mode (0.5 m/s² for trains, 0.7 S-Bahn, 0.9 metro, 1.0 bus and tram), cruising,
-  braking, leaving and arriving on schedule. At a stop it's 0. The position comes from the
-  route's shape, so the recording carries on along the line.
-- **Motion sensors**: while GPS is good, the accelerometer is fitted against how GPS speed
-  changes (least squares over the last ~3 minutes, which finds the direction of travel in the
-  phone, the scale and the sensor's bias; it needs some speeding up or slowing down to learn
-  from). When GPS goes, acceleration is added up from the last GPS speed. It drifts, so it's
-  trusted for 3 minutes (9 at most, when stops reset it), its stated uncertainty grows every
-  second, and it stops as soon as the phone is picked up or turned (the fit no longer
-  applies). A phone that goes quiet below 3 m/s means the vehicle has stopped: 0.
-
-Motion covers the first 30 s of an outage when it's calibrated (it starts from the speed GPS
-last measured, so there's no jump), then the timetable takes over. A held train the timetable
-thinks is moving reads 0 once the phone has been still for 10 s. With neither source, the
-speed is `--` as before. The status dot still says what GPS is doing ("Weak fix", "Searching").
-
-**The subway.** Underground there's no GPS at all, often not even on the platform, so
-nothing can tell which train you boarded. After 10 s with no usable GPS (or none since
-Start), the screen offers **No GPS · Underground? Pick your train**, even when your speed
-reads as walking. The list is the trains and buses leaving near your last fix from then until
-10 minutes from now, metro and S-Bahn first, timed from now ("Leaves in 3 min"). It needs
-the network (most metros have it; otherwise pick before you go down). Once picked:
-- the speed is the timetable estimate, and the next stop, progress bar and stop reminder
-  move along by the timetable, as GPS would move them;
-- a position without a GPS speed (station Wi-Fi, a cell fix) re-times the train when it puts
-  you at one of its stations: the train is there now, so its delay lies between now minus
-  its departure and now minus its arrival. Such fixes never move or drop the trip, and no
-  "Calculated" speed is made from fixes more than 5 s apart (that's an average over minutes);
-- motion sensors can't help: they learn from GPS, and down there there's never been any.
-  Start Lancetta on the street and they'll carry the first 30 s below.
-
-**How estimates look.** Never like GPS, and not by colour alone:
-- the number has **≈** in front and italic digits (app, Dynamic Island, Lock Screen, watch
-  and its complications);
-- the gauge arc and speed bar are **dashed**;
-- a badge with a dashed outline names the source: "Estimate · timetable" or "Estimate ·
-  motion" (above the gauge in the app, under the speed bar in the expanded island and on the
-  Lock Screen, "≈ Timetable" on the watch and in the compact speed strip);
-- the Source cell reads "≈ Timetable" or "≈ Motion"; Distance and Average get "≈" once any
-  of the distance is estimated, and the Distance label says how much ("Distance · 1.2 est.");
-- landmarks ahead are hidden (they depend on where you are), and live g says "g needs GPS".
-
-On foot there are no estimates (steps aren't a vehicle's acceleration).
-
-Estimates never set the top speed, the g-meter or the 0–60 timer. They do add to distance
-(kept separately, so it can be shown).
-
-**In trips.** Recorded points carry `e` (`timetable` or `motion`); a leg stores its estimated
-time, distance and sources. Timetable points lie on the route; motion points have no position
-of their own, so they're placed along the straight line from the last fix to the next one,
-spaced by the estimated distance (or, if the leg ends in the tunnel, along the last direction of
-travel). The jump back to GPS isn't counted as distance twice. On the trip screen estimated
-stretches are **dashed** in the mode's colour (over a faint solid line), with a legend under the
-map; the replay shows "≈54 mph" in italics with the source's symbol; the stats say how long and
-how far was estimated and label the top speed "(GPS)"; timeline rows say "≈ 4 min estimated
-without GPS"; the list marks such legs "≈ est." and their distance "≈". The video dashes
-estimated stretches, puts "≈" and "ESTIMATE · TIMETABLE" on the speed, and the share picture and
-the video's end card add a line saying how much was estimated.
-
-`scripts/estimate-test/run.sh` tests the timetable profile, the accelerometer's calibration and
-dead reckoning on a simulated train (phone at an angle, sensor bias and noise, a 200 s tunnel
-with a stop in it), and which estimate is shown when. The Debug island gallery has two
-estimated states.
 
 ## The Dynamic Island
 
@@ -302,15 +224,7 @@ picture and video):
 - time per mode;
 - the gaps between legs;
 - per leg, its segments (mode, vehicle, times, `corrected` if set by hand) and every
-  recorded point (`t`, `lat`, `lon`, `speed_mps`, `mode`);
-- where GPS had no speed: `estimated` (`timetable` or `motion`) on those points, and
-  `estimated_s`, `estimated_m` and `estimate_sources` on the leg (`estimated_s` and
-  `estimated_m` on the whole export too). These keys are left out when nothing was
-  estimated, so version 1 readers are unaffected.
-- `gps` per leg (legs from build 39 on): every fix iOS delivered while recording, weak
-  ones included though they aren't points: `fixes`, `without_speed`, and `accuracy`
-  counts for `<20m`, `<50m`, `<100m`, `<300m` and `>=300m`. The trip view shows it as
-  "GPS: 82% of 1,204 fixes within 50 m".
+  recorded point (`t`, `lat`, `lon`, `speed_mps`, `mode`).
 
 Times are ISO 8601 UTC, with `time_zone` for local display; distances in m, speeds in m/s.
 
@@ -346,7 +260,7 @@ Files made for sharing live in `tmp/Lancetta/<picture|video|json>/` (`ShareFiles
 replaces the last of its kind, the video goes when its sheet closes, and the folder is cleared
 at launch, along with every other `Lancetta…` item older builds left in tmp's top level. The picture is kept in memory and written only when shared.
 
-`scripts/recording-test/run.sh` tests the recorder and store on Linux, estimated points included.
+`scripts/recording-test/run.sh` tests the recorder and store on Linux.
 
 ### Travel modes: theme, gauge and panels
 

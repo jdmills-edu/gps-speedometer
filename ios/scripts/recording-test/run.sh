@@ -6,6 +6,5 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 build="$(mktemp -d)"
 sed -e '/^import Combine$/d' -e '/^import CoreLocation$/d' "$here/../../Speedo/Recording.swift" > "$build/Recording.swift"
-sed -e '/^import ActivityKit$/d' "$here/../../Shared/SpeedActivityAttributes.swift" > "$build/Attributes.swift"
-swiftc -swift-version 5 "$here/../transit-sim/Shim.swift" "$build/Attributes.swift" "$build/Recording.swift" "$here/main.swift" -o "$build/rt"
+swiftc -swift-version 5 "$here/../transit-sim/Shim.swift" "$build/Recording.swift" "$here/main.swift" -o "$build/rt"
 "$build/rt"

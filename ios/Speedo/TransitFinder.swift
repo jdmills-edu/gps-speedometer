@@ -244,7 +244,6 @@ final class TransitFinder: ObservableObject {
         destinationId = nil
         destinationProgress = nil
         approachAlerted = false
-        lastAnchor = nil
     }
 
     /// Tap a stop in the list: that's where you get off (tap again to clear). Only stops
@@ -300,17 +299,11 @@ final class TransitFinder: ObservableObject {
         let sameWay: Bool?
         /// False for a bus, tram or ferry when you're going faster than 50 km/h.
         let plausible: Bool
-        /// Picked with no GPS (underground): times are from now, and fit to a fix means nothing.
-        var noGPS = false
         var symbol: String { TransitTrip.symbol(for: mode) }
 
-        /// Best first: fits your GPS, then running past here now, then closest. With no GPS:
-        /// metro and S-Bahn first (that's where GPS goes), then nearest in time.
+        /// Best first: fits your GPS, then running past here now, then closest.
         fileprivate var rank: (Double, Int, Double, Double) {
-            if noGPS {
-                return (RailTrack.undergroundModes.contains(mode) ? 1 : 0, 0, -(abs(timeOff) / 60).rounded(), -distance)
-            }
-            return (score, (plausible ? 2 : 0) + (sameWay == false ? 0 : 1), -(abs(timeOff) / 60).rounded(), -distance)
+            (score, (plausible ? 2 : 0) + (sameWay == false ? 0 : 1), -(abs(timeOff) / 60).rounded(), -distance)
         }
     }
 
@@ -319,19 +312,14 @@ final class TransitFinder: ObservableObject {
 
     /// Every vehicle whose route passes within about 1 km of you in the last and next 20
     /// minutes (wide enough for a late train), best fit first.
-    ///
-    /// With no GPS for over a minute (you went down into the subway after the last fix): the
-    /// vehicles leaving near that fix from then until 10 minutes from now, timed from now.
-    func nearby(now: Date = Date()) async -> [Pick]? {
+    func nearby() async -> [Pick]? {
         guard let fix = lastFix else { return nil }
-        let noGPS = now.timeIntervalSince(fix.time) > 60
         guard let segments = try? await Motis.vehicles(near: fix.coordinate,
-                                                       from: fix.time.addingTimeInterval(noGPS ? -120 : -1200),
-                                                       to: (noGPS ? now.addingTimeInterval(600) : fix.time.addingTimeInterval(1200)))
-        else { return nil }
+                                                       from: fix.time.addingTimeInterval(-1200),
+                                                       to: fix.time.addingTimeInterval(1200)) else { return nil }
         let frame = LocalFrame(fix.coordinate)
         var best: [String: Pick] = [:]
-        let now = noGPS ? now : fix.time
+        let now = fix.time
         for seg in segments {
             guard let id = seg.tripIds.first else { continue }
             let line = LocalLine(seg.shape, frame: frame)
@@ -351,12 +339,11 @@ final class TransitFinder: ObservableObject {
                             distance: off, realTime: seg.realTime,
                             timeOff: now < seg.departure ? seg.departure.timeIntervalSince(now)
                                 : now > seg.arrival ? -now.timeIntervalSince(seg.arrival) : 0,
-                            sameWay: noGPS ? nil : same,
-                            plausible: fix.speed < 14 || !["BUS", "COACH", "TRAM", "FERRY", "FUNICULAR", "AERIAL_LIFT", "AREAL_LIFT", "CABLE_CAR"].contains(seg.mode),
-                            noGPS: noGPS)
+                            sameWay: same,
+                            plausible: fix.speed < 14 || !["BUS", "COACH", "TRAM", "FERRY", "FUNICULAR", "AERIAL_LIFT", "AREAL_LIFT", "CABLE_CAR"].contains(seg.mode))
             // One row per line and direction: the run that fits best (the RB61 every 30 min
             // past the same stops is one choice, not four).
-            let key = "\(pick.name)|\(pick.sameWay.map { $0 ? "with" : "against" } ?? pick.to)"
+            let key = "\(pick.name)|\(same.map { $0 ? "with" : "against" } ?? pick.to)"
             if let b = best[key], b.rank >= pick.rank { continue }
             best[key] = pick
         }
@@ -737,104 +724,6 @@ final class TransitFinder: ObservableObject {
                 }
             }
         }
-    }
-
-    // MARK: Timetable estimate (no GPS: tunnels, the subway)
-
-    /// The route and every stop's place along it (nil without coordinates), for this version
-    /// of the trip (rebuilt when its times change).
-    private var profileCache: (trip: TransitTrip, lag: Double, frame: LocalFrame, line: LocalLine,
-                               alongs: [Double?], profile: TimetableProfile)?
-    /// The last stop where a position without GPS speed (station Wi-Fi, say) put you, and when.
-    @Published private(set) var lastAnchor: (stop: String, at: Date)?
-
-    private func profile() -> (trip: TransitTrip, lag: Double, frame: LocalFrame, line: LocalLine,
-                               alongs: [Double?], profile: TimetableProfile)? {
-        // The feed's times with the delay on every stop (the shown trip only shifts the stops
-        // ahead, which would stretch the leg you're on just after a station re-times it).
-        guard state == .found, let trip = known else { return nil }
-        let delay = ((lag ?? 0) / 30).rounded() * 30
-        if profileCache?.trip != trip || profileCache?.lag != delay {
-            let shape = trip.shape.count >= 2 ? trip.shape : trip.stopovers.compactMap { $0.stop.coordinate }
-            guard let origin = shape.first, shape.count >= 2 else { return nil }
-            let frame = LocalFrame(origin)
-            let line = LocalLine(shape, frame: frame)
-            var last = 0.0
-            let alongs: [Double?] = trip.stopovers.map { s in
-                guard let c = s.stop.coordinate else { return nil }
-                // Never backwards along the route (a loop can project a stop onto an earlier lap).
-                last = max(last, line.project(frame.xy(c)).along)
-                return last
-            }
-            let stops: [TimetableProfile.Stop] = trip.stopovers.indices.compactMap { i in
-                let s = trip.stopovers[i]
-                guard !s.cancelled, let a = alongs[i] else { return nil }
-                return TimetableProfile.Stop(along: a, arrival: s.arrival.map { $0.timeIntervalSince1970 + delay },
-                                             departure: s.departure.map { $0.timeIntervalSince1970 + delay })
-            }
-            profileCache = (trip, delay, frame, line, alongs,
-                            TimetableProfile(stops: stops, accel: TimetableProfile.accel(forMode: trip.mode)))
-        }
-        return profileCache
-    }
-
-    /// Where the vehicle you're on should be now by its timetable (with the delay measured
-    /// while GPS was good, or at the last station a position came from), and how fast it
-    /// should be going: for a speed when GPS has none. Nil unless a trip is being followed
-    /// and now falls within it.
-    func timetablePosition(at now: Date) -> (position: TimetableProfile.Position, coordinate: CLLocationCoordinate2D?)? {
-        guard let cache = profile(), let p = cache.profile.position(at: now.timeIntervalSince1970) else { return nil }
-        return (p, cache.line.point(at: p.along).map(cache.frame.coordinate))
-    }
-
-    /// Every second from the tracker. Retries a pick made without signal; and with no GPS,
-    /// moves the next stop, the progress bar and your stop reminder along by the timetable,
-    /// as `follow` does with GPS (underground nothing else would).
-    func tick(now: Date, gpsLost: Bool) {
-        if let id = pendingPick, state != .found, !busy, now >= nextRetry {
-            nextRetry = now.addingTimeInterval(10)
-            confirm(id)
-        }
-        guard gpsLost, let cache = profile(), let trip,
-              let p = cache.profile.position(at: now.timeIntervalSince1970) else { return }
-        let next = cache.alongs.indices.first { (cache.alongs[$0] ?? -1) > p.along + 40 }
-        if next != nextIndex {
-            nextIndex = next
-            publishTrip()
-        }
-        progress = cache.line.length > 0 ? min(1, p.along / cache.line.length) : nil
-        if let d = destination, cache.alongs.indices.contains(d), let a = cache.alongs[d], cache.line.length > 0 {
-            destinationProgress = min(1, a / cache.line.length)
-            checkApproach(trip, now: now, metresToGo: a - p.along)
-        }
-    }
-
-    /// A position without a usable speed while following (station Wi-Fi underground, a
-    /// cell fix in a tunnel). It doesn't move or stop the trip the way a GPS fix would;
-    /// but if it puts you at one of the trip's stations, the train is there now, which
-    /// corrects the delay the timetable estimate runs on.
-    func anchor(_ location: CLLocation) {
-        guard state == .found, let cache = profile(), let feed = known,
-              location.horizontalAccuracy >= 0, location.horizontalAccuracy < 300 else { return }
-        let me = cache.line.project(cache.frame.xy(location.coordinate))
-        let reach = max(150, location.horizontalAccuracy)
-        guard me.offset <= reach else { return }
-        // The station nearest along the route, within reach of the fix.
-        guard let k = cache.alongs.indices
-                .filter({ cache.alongs[$0].map { abs($0 - me.along) <= reach } ?? false })
-                .min(by: { abs(cache.alongs[$0]! - me.along) < abs(cache.alongs[$1]! - me.along) }),
-              feed.stopovers.indices.contains(k), !feed.stopovers[k].cancelled,
-              let arr = feed.stopovers[k].arrival ?? feed.stopovers[k].departure,
-              let dep = feed.stopovers[k].departure ?? feed.stopovers[k].arrival else { return }
-        // At the station now: it arrived by now and leaves from now on, so the delay lies
-        // between (now − departure) and (now − arrival). Keep what we had if it fits.
-        let t = location.timestamp
-        let lo = t.timeIntervalSince(dep), hi = t.timeIntervalSince(arr)
-        let fitted = min(max(lag ?? 0, lo), hi)
-        guard abs(fitted) < 1800 else { return } // half an hour out: another run, not this one
-        lag = fitted
-        lastAnchor = (feed.stopovers[k].stop.name, t)
-        publishTrip()
     }
 
     // MARK: Deutsche Bahn

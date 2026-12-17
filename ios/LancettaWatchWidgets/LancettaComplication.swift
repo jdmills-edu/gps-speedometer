@@ -71,14 +71,14 @@ struct ComplicationView: View {
         case .accessoryCircular:
             SpeedArc(model: m, lineWidth: 4) {
                 VStack(spacing: -2) {
-                    Text(m.speedText).italic(m.estimated).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(m.speedText).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
                         .minimumScaleFactor(0.6)
                     Text(t.state.unit).font(.system(size: 9)).foregroundStyle(.secondary)
                 }
             }
             .padding(2)
         case .accessoryCorner:
-            Text(m.speedText).italic(m.estimated).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(m.speedText).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
                 .widgetLabel {
                     Text(t.state.unit + (t.travelLabel.map { " · \($0)" } ?? ""))
                 }
@@ -93,7 +93,7 @@ struct ComplicationView: View {
                 .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(m.speedText).italic(m.estimated).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
+                        Text(m.speedText).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
                             .widgetAccentable()
                         Text(t.state.unit).font(.caption2).foregroundStyle(.secondary)
                     }

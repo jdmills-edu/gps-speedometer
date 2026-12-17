@@ -14,33 +14,9 @@ struct TrackPoint: Codable, Equatable {
     var lat: Double
     var lon: Double
     var v: Float       // speed, m/s
-    /// Not from GPS: an estimate (Estimates.swift). Timetable points lie on the vehicle's
-    /// route; motion points are placed along the line between the fixes either side.
-    var e: EstimateSource? = nil
 
     var date: Date { Date(timeIntervalSince1970: t) }
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
-}
-
-/// Every fix iOS delivered while recording: how many, how many had no speed, and how
-/// accurate they were (counts for within 20, 50, 100 and 300 m, and worse).
-struct FixQuality: Codable, Equatable {
-    static let limits: [Double] = [20, 50, 100, 300]
-    var fixes = 0
-    var noSpeed = 0
-    var accuracy = [0, 0, 0, 0, 0]
-
-    /// Fixes worse than 50 m: "Weak fix" on screen, and not recorded.
-    var weak: Int { accuracy[2...].reduce(0, +) }
-    /// Share of fixes within 50 m, 0…1 (nil without fixes).
-    var goodShare: Double? { fixes > 0 ? Double(fixes - weak) / Double(fixes) : nil }
-
-    mutating func add(accuracy a: Double, hasSpeed: Bool) {
-        guard a >= 0 else { return }
-        fixes += 1
-        if !hasSpeed { noSpeed += 1 }
-        accuracy[Self.limits.firstIndex { a < $0 } ?? Self.limits.count] += 1
-    }
 }
 
 /// One way of travelling within a leg. `travel` is a Travel raw value ("walking", "train"…).
@@ -69,16 +45,8 @@ struct LegSummary: Codable, Identifiable, Equatable {
     /// 1: spans and top speed checked against the track (legs from build 15 and earlier
     /// are checked when first opened).
     var revision: Int?
-    /// Time and distance covered by estimates rather than GPS (nil or 0: none).
-    var estimatedSeconds: Double? = nil
-    var estimatedDistance: Double? = nil
-    /// Which estimates were used, timetable first.
-    var estimateSources: [EstimateSource]? = nil
-    /// What GPS delivered during the leg, every fix counted (weak ones aren't recorded).
-    var fixQuality: FixQuality? = nil
 
     var duration: Double { end.timeIntervalSince(start) }
-    var hasEstimates: Bool { (estimatedSeconds ?? 0) >= 1 }
 
     /// Ways of travelling in order, repeats collapsed: ["walking", "train", "walking"].
     var modes: [String] {
@@ -305,19 +273,6 @@ final class TripRecorder {
     private var maxSpeed = 0.0
     private var prevSpeed: (t: Double, v: Double)?
     private var lastFlush = Date.distantPast
-    // Estimates.
-    private var estSeconds = 0.0
-    private var estDistance = 0.0
-    private var estSources: [EstimateSource] = []
-    private var fixQuality = FixQuality()
-    private var lastEstimate: Double?
-    /// Motion estimates have no position: held here (with the distance covered so far)
-    /// until the next point with one places them.
-    private var pending: [(point: TrackPoint, distance: Double)] = []
-    private var pendingDistance = 0.0
-    /// The next real fix follows estimates: the jump from the last point isn't distance
-    /// travelled (the estimates already counted it).
-    private var afterEstimate = false
 
     private struct Active: Codable {
         var id: UUID
@@ -326,10 +281,6 @@ final class TripRecorder {
         var spans: [ModeSpan]
         var distance: Double
         var maxSpeed: Double
-        var estSeconds: Double?
-        var estDistance: Double?
-        var estSources: [EstimateSource]?
-        var fixQuality: FixQuality?
     }
 
     init(store: TripStore) {
@@ -348,104 +299,14 @@ final class TripRecorder {
         maxSpeed = 0
         prevSpeed = nil
         lastFlush = t
-        estSeconds = 0
-        estDistance = 0
-        estSources = []
-        fixQuality = FixQuality()
-        lastEstimate = nil
-        pending = []
-        pendingDistance = 0
-        afterEstimate = false
     }
 
     /// One fix. `travel` is the Travel raw value now; `label` the vehicle or flight, if known.
     func add(_ c: CLLocation, speed: Double, travel: String, label: String?) {
-        guard isRecording else { return }
-        fixQuality.add(accuracy: c.horizontalAccuracy, hasSpeed: c.speed >= 0)
-        guard c.horizontalAccuracy >= 0, c.horizontalAccuracy < 50 else { return }
+        guard isRecording, c.horizontalAccuracy >= 0, c.horizontalAccuracy < 50 else { return }
         let t = c.timestamp.timeIntervalSince1970
         let p = TrackPoint(t: t, lat: c.coordinate.latitude, lon: c.coordinate.longitude, v: Float(speed))
-        lastEstimate = nil
-        extendSpans(t: t, travel: travel, label: label)
 
-        // Top speed needs two fixes in a row: one-fix GPS spikes (78 m/s on a walk) don't count.
-        if let p = prevSpeed, t - p.t <= 5 { maxSpeed = max(maxSpeed, min(speed, p.v)) }
-        prevSpeed = (t, speed)
-        if !pending.isEmpty { place(pendingTo: p) }
-        // Thin the track: a point every 2 s when moving 5 m, at least every 15 s.
-        if let q = points.last {
-            let moved = CLLocation(latitude: q.lat, longitude: q.lon).distance(from: c)
-            guard (t - q.t >= 2 && moved >= 5) || t - q.t >= 15 else { return }
-            if (speed > 0.5 || moved > 20) && !afterEstimate { distance += moved }
-        }
-        afterEstimate = false
-        points.append(p)
-        if c.timestamp.timeIntervalSince(lastFlush) >= 60 { flush(); lastFlush = c.timestamp }
-    }
-
-    /// A second of estimated speed while GPS has none. `coordinate`: where the timetable puts
-    /// the vehicle on its route; nil for a motion estimate.
-    func addEstimate(at date: Date, coordinate: CLLocationCoordinate2D?, speed: Double, source: EstimateSource,
-                     travel: String, label: String?) {
-        guard isRecording else { return }
-        let t = date.timeIntervalSince1970
-        guard points.last.map({ t > $0.t }) ?? true else { return }
-        var step = 0.0
-        if let last = lastEstimate {
-            let dt = min(5, t - last)
-            estSeconds += dt
-            step = speed * dt
-            estDistance += step
-            distance += step
-            pendingDistance += step
-        }
-        lastEstimate = t
-        if !estSources.contains(source) { estSources.append(source); estSources.sort { $0 == .timetable && $1 != .timetable } }
-        extendSpans(t: t, travel: travel, label: label)
-        afterEstimate = true
-        // A point every 5 s.
-        let lastT = max(points.last?.t ?? -.infinity, pending.last?.point.t ?? -.infinity)
-        guard t - lastT >= 5 else { return }
-        if let c = coordinate {
-            let p = TrackPoint(t: t, lat: c.latitude, lon: c.longitude, v: Float(speed), e: source)
-            if !pending.isEmpty { place(pendingTo: p) }
-            points.append(p)
-        } else {
-            pending.append((TrackPoint(t: t, lat: 0, lon: 0, v: Float(speed), e: source), pendingDistance))
-        }
-    }
-
-    /// Puts held motion points on the straight line from the last point to `next`, spaced by
-    /// the distance the estimate covered (no further than `next`).
-    private func place(pendingTo next: TrackPoint?) {
-        defer { pending = []; pendingDistance = 0 }
-        guard let a = points.last else { return }
-        var bearing: (dLat: Double, dLon: Double)?
-        let total: Double
-        if let b = next {
-            total = max(pendingDistance, 1)
-            bearing = (b.lat - a.lat, b.lon - a.lon)
-        } else {
-            // No point after (the leg ended in the tunnel): carry on the way you were going.
-            guard points.count >= 2 else {
-                points += pending.map { var p = $0.point; p.lat = a.lat; p.lon = a.lon; return p }
-                return
-            }
-            let q = points[points.count - 2]
-            let d = max(1, CLLocation(latitude: q.lat, longitude: q.lon).distance(from: CLLocation(latitude: a.lat, longitude: a.lon)))
-            total = 1
-            bearing = ((a.lat - q.lat) / d, (a.lon - q.lon) / d) // per metre
-        }
-        for item in pending {
-            var p = item.point
-            let f = next == nil ? item.distance : min(1, item.distance / total)
-            p.lat = a.lat + (bearing?.dLat ?? 0) * f
-            p.lon = a.lon + (bearing?.dLon ?? 0) * f
-            points.append(p)
-        }
-    }
-
-    private func extendSpans(t: Double, travel: String, label: String?) {
         // Spans: a new one when the way of travelling (or the vehicle) changes. Standing
         // still ("idle") belongs to whatever you were doing.
         if let last = spans.last {
@@ -463,6 +324,18 @@ final class TripRecorder {
         } else {
             spans.append(ModeSpan(travel: travel, label: label, start: t, end: t))
         }
+
+        // Top speed needs two fixes in a row: one-fix GPS spikes (78 m/s on a walk) don't count.
+        if let p = prevSpeed, t - p.t <= 5 { maxSpeed = max(maxSpeed, min(speed, p.v)) }
+        prevSpeed = (t, speed)
+        // Thin the track: a point every 2 s when moving 5 m, at least every 15 s.
+        if let q = points.last {
+            let moved = CLLocation(latitude: q.lat, longitude: q.lon).distance(from: c)
+            guard (t - q.t >= 2 && moved >= 5) || t - q.t >= 15 else { return }
+            if speed > 0.5 || moved > 20 { distance += moved }
+        }
+        points.append(p)
+        if c.timestamp.timeIntervalSince(lastFlush) >= 60 { flush(); lastFlush = c.timestamp }
     }
 
     /// Stop: keep the leg if it's long enough; returns it.
@@ -471,33 +344,23 @@ final class TripRecorder {
         guard isRecording else { return nil }
         isRecording = false
         try? FileManager.default.removeItem(at: store.activeURL)
-        if !pending.isEmpty { place(pendingTo: nil) }
-        return finish(active(), end: points.last?.date ?? t)
+        return finish(Active(id: id, start: start, points: points, spans: spans, distance: distance, maxSpeed: maxSpeed),
+                      end: points.last?.date ?? t)
     }
 
     private func finish(_ a: Active, end: Date) -> LegSummary? {
         guard a.points.count >= 2,
               end.timeIntervalSince(a.start) >= minDuration || a.distance >= minDistance else { return nil }
-        let estimated = (a.estSeconds ?? 0) >= 1
         let leg = LegSummary(id: a.id, start: a.points.first?.date ?? a.start, end: end,
                              distance: a.distance, maxSpeed: a.maxSpeed,
                              spans: Self.join(Self.sanity(Self.tidy(a.spans), points: a.points)), tripId: nil,
-                             first: a.points.first, last: a.points.last, revision: 1,
-                             estimatedSeconds: estimated ? a.estSeconds : nil,
-                             estimatedDistance: estimated ? a.estDistance : nil,
-                             estimateSources: estimated ? a.estSources : nil,
-                             fixQuality: (a.fixQuality?.fixes ?? 0) > 0 ? a.fixQuality : nil)
+                             first: a.points.first, last: a.points.last, revision: 1)
         store.add(leg, points: a.points)
         return leg
     }
 
-    private func active() -> Active {
-        Active(id: id, start: start, points: points, spans: spans, distance: distance, maxSpeed: maxSpeed,
-               estSeconds: estSeconds, estDistance: estDistance, estSources: estSources, fixQuality: fixQuality)
-    }
-
     private func flush() {
-        let a = active()
+        let a = Active(id: id, start: start, points: points, spans: spans, distance: distance, maxSpeed: maxSpeed)
         if let data = try? JSONEncoder().encode(a) { try? data.write(to: store.activeURL, options: .atomic) }
     }
 
@@ -580,8 +443,7 @@ final class TripRecorder {
     static func robustMax(_ p: [TrackPoint]) -> Double {
         guard p.count >= 2 else { return Double(p.first?.v ?? 0) }
         var m = 0.0
-        // Estimated points never set the top speed.
-        for (a, b) in zip(p, p.dropFirst()) where b.t - a.t <= 20 && a.e == nil && b.e == nil { m = max(m, Double(min(a.v, b.v))) }
+        for (a, b) in zip(p, p.dropFirst()) where b.t - a.t <= 20 { m = max(m, Double(min(a.v, b.v))) }
         return m
     }
 }
@@ -607,8 +469,6 @@ struct TripExport: Codable {
         var lon: Double
         var speed_mps: Double
         var mode: String
-        /// "timetable" or "motion" when the point is an estimate, not GPS; absent for GPS.
-        var estimated: String? = nil
     }
     struct Gap: Codable {
         var from: Date
@@ -624,19 +484,6 @@ struct TripExport: Codable {
         var max_speed_mps: Double
         var segments: [Segment]
         var points: [Point]
-        /// Time and distance from estimates (absent when GPS covered it all), and which.
-        var estimated_s: Double? = nil
-        var estimated_m: Double? = nil
-        var estimate_sources: [String]? = nil
-        /// Every fix iOS delivered (weak ones aren't in `points`): absent for older legs.
-        var gps: GPSQuality? = nil
-    }
-
-    struct GPSQuality: Codable {
-        var fixes: Int
-        var without_speed: Int
-        /// Fix counts by accuracy: "<20m", "<50m", "<100m", "<300m", ">=300m".
-        var accuracy: [String: Int]
     }
 
     var format = "lancetta.trip"
@@ -655,9 +502,6 @@ struct TripExport: Codable {
     var modes: [ModeTime]       // most time first
     var gaps: [Gap]
     var legs: [Leg]
-    /// Sum of the legs' estimated time and distance; absent when there were none.
-    var estimated_s: Double? = nil
-    var estimated_m: Double? = nil
 
     static func encoder() -> JSONEncoder {
         let e = JSONEncoder()
@@ -679,8 +523,7 @@ extension TripStore {
             let spans = leg.spans
             let pts = points(for: leg.id).map { p -> TripExport.Point in
                 let mode = (spans.last { $0.start <= p.t } ?? spans.first)?.travel ?? "unknown"
-                return .init(t: p.date, lat: r(p.lat, 1e6), lon: r(p.lon, 1e6), speed_mps: r(Double(p.v), 100), mode: mode,
-                             estimated: p.e?.rawValue)
+                return .init(t: p.date, lat: r(p.lat, 1e6), lon: r(p.lon, 1e6), speed_mps: r(Double(p.v), 100), mode: mode)
             }
             return .init(id: leg.id, start: leg.start, end: leg.end, distance_m: r(leg.distance, 10),
                          max_speed_mps: r(leg.maxSpeed, 100),
@@ -688,15 +531,7 @@ extension TripStore {
                                                      start: Date(timeIntervalSince1970: $0.start),
                                                      end: Date(timeIntervalSince1970: $0.end),
                                                      corrected: $0.edited == true) },
-                         points: pts,
-                         estimated_s: leg.hasEstimates ? r(leg.estimatedSeconds ?? 0, 1) : nil,
-                         estimated_m: leg.hasEstimates ? r(leg.estimatedDistance ?? 0, 10) : nil,
-                         estimate_sources: leg.hasEstimates ? leg.estimateSources?.map(\.rawValue) : nil,
-                         gps: leg.fixQuality.map { q in
-                             let names = FixQuality.limits.map { "<\(Int($0))m" } + [">=\(Int(FixQuality.limits.last!))m"]
-                             return .init(fixes: q.fixes, without_speed: q.noSpeed,
-                                          accuracy: Dictionary(uniqueKeysWithValues: zip(names, q.accuracy)))
-                         })
+                         points: pts)
         }
         let gaps = self.gaps(in: legs).map {
             TripExport.Gap(from: $0.from, to: $0.to, seconds: r($0.duration, 1), straight_line_m: $0.distance.map { r($0, 1) })
@@ -704,8 +539,6 @@ extension TripStore {
         let f = DateFormatter()
         f.dateFormat = "EEE d MMM yyyy"
         f.timeZone = timeZone
-        let estS = legs.filter(\.hasEstimates).map { $0.estimatedSeconds ?? 0 }.reduce(0, +)
-        let estM = legs.filter(\.hasEstimates).map { $0.estimatedDistance ?? 0 }.reduce(0, +)
         return TripExport(exported: now, app: app, time_zone: timeZone.identifier,
                           kind: legs.count > 1 || name != nil ? "trip" : "leg",
                           name: name ?? f.string(from: first.start),
@@ -715,9 +548,7 @@ extension TripStore {
                           door_to_door_s: r(last.end.timeIntervalSince(first.start), 1),
                           max_speed_mps: r(legs.map(\.maxSpeed).max() ?? 0, 100),
                           modes: secs.sorted { $0.value > $1.value }.map { .init(mode: $0.key, seconds: r($0.value, 1)) },
-                          gaps: gaps, legs: outLegs,
-                          estimated_s: estS >= 1 ? r(estS, 1) : nil,
-                          estimated_m: estS >= 1 ? r(estM, 10) : nil)
+                          gaps: gaps, legs: outLegs)
     }
 
     /// Writes the export to a temporary file named after the trip, for sharing.
@@ -755,7 +586,6 @@ struct TripTimeline {
         var label: String?
         var distance: Double      // m so far, gaps not counted
         var leg: Int
-        var estimate: EstimateSource? = nil
     }
 
     /// What's on screen at one moment.
@@ -769,7 +599,6 @@ struct TripTimeline {
         var date: Date
         var distance: Double
         var leg: Int
-        var estimate: EstimateSource? = nil
     }
 
     let samples: [Sample]
@@ -792,7 +621,7 @@ struct TripTimeline {
                 let span = leg.spans.last { $0.start <= p.t } ?? leg.spans.first
                 out.append(Sample(vt: offset + (p.t - first.t), date: p.date, lat: p.lat, lon: p.lon,
                                   speed: Double(p.v), mode: span?.travel ?? "driving", label: span?.label,
-                                  distance: dist, leg: li, estimate: p.e))
+                                  distance: dist, leg: li))
             }
         }
         samples = out
@@ -815,13 +644,12 @@ struct TripTimeline {
         return Moment(index: lo, lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u,
                       speed: a.speed + (b.speed - a.speed) * u, mode: a.mode, label: a.label,
                       date: a.date.addingTimeInterval((b.vt - a.vt) * u),
-                      distance: a.distance + (b.distance - a.distance) * u, leg: a.leg,
-                      estimate: a.estimate ?? b.estimate)
+                      distance: a.distance + (b.distance - a.distance) * u, leg: a.leg)
     }
 
     private static func moment(_ i: Int, _ s: Sample) -> Moment {
         Moment(index: i, lat: s.lat, lon: s.lon, speed: s.speed, mode: s.mode, label: s.label,
-               date: s.date, distance: s.distance, leg: s.leg, estimate: s.estimate)
+               date: s.date, distance: s.distance, leg: s.leg)
     }
 
     /// Replay clock for video time: the trip squeezed into `seconds`, but slower through

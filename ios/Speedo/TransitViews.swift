@@ -211,11 +211,13 @@ struct TransitPickerView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(p.name).font(.headline)
                                         Text("\(p.from) → \(p.to)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                        Text(Self.when(p))
+                                        Text(abs(p.timeOff) < 60 ? "Running past here now"
+                                             : p.timeOff > 0 ? "Due here in \(Int(p.timeOff / 60)) min"
+                                             : "Was here \(Int(-p.timeOff / 60)) min ago")
                                             .font(.caption2).foregroundStyle(.tertiary)
                                     }
                                     Spacer()
-                                    if !p.noGPS && p.score >= 0.3 {
+                                    if p.score >= 0.3 {
                                         Text("Likely").font(.caption.weight(.semibold)).foregroundStyle(Color.speedoRed)
                                     }
                                 }
@@ -224,11 +226,7 @@ struct TransitPickerView: View {
                             .buttonStyle(.plain)
                         }
                     } footer: {
-                        if picks.first?.noGPS == true {
-                            Text("No GPS down here, so these are the trains and buses leaving near where Lancetta last had a fix, the underground lines first. Tap yours and Lancetta follows its timetable: speed, stops and your stop reminder carry on without GPS, and station Wi-Fi puts it back on time.")
-                        } else {
-                            Text("Vehicles whose route passes near you, best fit first. Tap yours and Lancetta follows it, with its stops and your stop reminder. The list shows the stops either side of where each one is now.")
-                        }
+                        Text("Vehicles whose route passes near you, best fit first. Tap yours and Lancetta follows it, with its stops and your stop reminder. The list shows the stops either side of where each one is now.")
                     }
                 }
                 if transit.onRails {
@@ -251,8 +249,7 @@ struct TransitPickerView: View {
                         Text("Nothing running near you right now. Try again in a minute.")
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Waiting for a GPS fix… Going underground? Start Lancetta before you go down, so it knows which station you're at.")
-                            .foregroundStyle(.secondary)
+                        Text("Waiting for a GPS fix…").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -270,15 +267,6 @@ struct TransitPickerView: View {
         }
     }
 
-    private static func when(_ p: TransitFinder.Pick) -> String {
-        let min = Int(abs(p.timeOff) / 60)
-        if p.noGPS {
-            return abs(p.timeOff) < 60 ? "Leaving now" : p.timeOff > 0 ? "Leaves in \(min) min" : "Left \(min) min ago"
-        }
-        return abs(p.timeOff) < 60 ? "Running past here now"
-            : p.timeOff > 0 ? "Due here in \(min) min" : "Was here \(min) min ago"
-    }
-
     private func load() async {
         guard transit.lastFix != nil else { return }
         loading = true
@@ -293,8 +281,6 @@ struct TransitPickerView: View {
 /// you're on.
 struct PickTransitButton: View {
     @EnvironmentObject private var transit: TransitFinder
-    /// No GPS for a while: likely underground, where only picking by hand finds the train.
-    var noGPS = false
     @State private var picking = false
 
     var body: some View {
@@ -308,9 +294,8 @@ struct PickTransitButton: View {
 
     private var button: some View {
         Button { picking = true } label: {
-            Label(noGPS ? "No GPS · Underground? Pick your train"
-                  : transit.onRails ? "On a train · Pick which one" : "On a train, tram or bus? Pick it",
-                  systemImage: noGPS ? "tram.tunnel.fill" : transit.onRails ? "train.side.front.car" : "tram.fill")
+            Label(transit.onRails ? "On a train · Pick which one" : "On a train, tram or bus? Pick it",
+                  systemImage: transit.onRails ? "train.side.front.car" : "tram.fill")
                 .font(.footnote.weight(.semibold))
                 .frame(maxWidth: .infinity)
         }

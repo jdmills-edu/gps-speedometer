@@ -318,32 +318,23 @@ enum TripVideo {
             return CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
         }
 
-        /// The stretch from sample i to i + 1 was estimated, not GPS (either end is an estimate).
-        private func estimated(_ i: Int) -> Bool {
-            i + 1 < tl.samples.count && (tl.samples[i].estimate != nil || tl.samples[i + 1].estimate != nil)
-        }
-
         /// Strokes samples from…to (and on to `end`, which lies just past `to` in the same leg):
         /// one path per run of the same mode, a dashed straight line across each gap between legs.
-        /// Stretches that were estimated rather than measured are dashed in the mode's colour.
         private func stroke(_ ctx: CGContext, from: Int, to: Int, end: CGPoint?, width: CGFloat, alpha: CGFloat) {
             guard to >= from else { return }
             var i = from
             while true {
                 let mode = tl.samples[i].mode, leg = tl.samples[i].leg
-                let est = estimated(i)
                 let path = CGMutablePath()
                 path.move(to: pts[i])
                 var j = i
-                while j < to, tl.samples[j + 1].leg == leg, estimated(j) == est {
+                while j < to, tl.samples[j + 1].leg == leg {
                     j += 1
                     path.addLine(to: pts[j])
                     if tl.samples[j].mode != mode { break }
                 }
                 if j == to, let end { path.addLine(to: end) }
-                // Round caps add a width to each dash: these read as dashes about twice as
-                // long as the gaps.
-                ctx.setLineDash(phase: 0, lengths: est ? [width * 0.8, width * 2.0] : [])
+                ctx.setLineDash(phase: 0, lengths: [])
                 ctx.setStrokeColor(color(mode).withAlphaComponent(alpha).cgColor)
                 ctx.setLineWidth(width)
                 ctx.addPath(path)
@@ -402,17 +393,9 @@ enum TripVideo {
             let left: CGFloat = 72, right = o.size.width - 72
             let c = color(m.mode)
 
-            // Speed, big. An estimate: "≈", italic, and named in the corner.
-            let speed = (m.estimate != nil ? "≈" : "") + o.unit.format(m.speed)
-            var speedFont = UIFont.monospacedDigitSystemFont(ofSize: 190, weight: .heavy)
-            if m.estimate != nil, let italic = speedFont.fontDescriptor.withSymbolicTraits(.traitItalic) {
-                speedFont = UIFont(descriptor: italic, size: 190)
-            }
-            if let e = m.estimate {
-                // Top right of the speed line, clear of up to four big digits.
-                text("ESTIMATE · " + (e == .timetable ? "TIMETABLE" : "MOTION"), .systemFont(ofSize: 30, weight: .bold),
-                     UIColor(IslandColor.estimate), at: CGPoint(x: right, y: o.size.height - 575), align: .right, width: 420)
-            }
+            // Speed, big.
+            let speed = o.unit.format(m.speed)
+            let speedFont = UIFont.monospacedDigitSystemFont(ofSize: 190, weight: .heavy)
             text(speed, speedFont, .white, at: CGPoint(x: left - 8, y: o.size.height - 600))
             let w = (speed as NSString).size(withAttributes: [.font: speedFont]).width
             text(o.unit.rawValue, .systemFont(ofSize: 52, weight: .bold), UIColor(white: 1, alpha: 0.7),
@@ -513,9 +496,8 @@ extension TripVideo {
 
         // Stats.
         let d = e.distance_m / unit.metersPerDistanceUnit
-        let est = e.estimated_s ?? 0
         let stats: [(String, String)] = [
-            ((est > 0 ? "≈" : "") + (d < 10 ? String(format: "%.1f", d) : String(Int(d.rounded()))) + " " + unit.distanceLabel, "DISTANCE"),
+            ((d < 10 ? String(format: "%.1f", d) : String(Int(d.rounded()))) + " " + unit.distanceLabel, "DISTANCE"),
             (duration(e.door_to_door_s), "DOOR TO DOOR"),
             (unit.format(e.max_speed_mps) + " " + unit.rawValue, "TOP SPEED"),
         ]
@@ -565,12 +547,6 @@ extension TripVideo {
         card("Avg \(unit.format(avg)) \(unit.rawValue) while recording · \(e.legs.count == 1 ? "1 leg" : "\(e.legs.count) legs")",
              size: 26, weight: .medium, color: UIColor(white: 1, alpha: 0.5), at: CGPoint(x: left, y: size.height - 84),
              width: right - left)
-        if est > 0 {
-            // Without GPS for part of it: say how much, and that it's the dashed part.
-            card("≈ \(duration(est)) estimated without GPS (dashed) · top speed from GPS only",
-                 size: 26, weight: .semibold, color: UIColor(IslandColor.estimate), at: CGPoint(x: left, y: size.height - 48),
-                 width: right - left)
-        }
     }
 
     private static func duration(_ s: Double) -> String {
