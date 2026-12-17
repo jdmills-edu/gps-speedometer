@@ -229,8 +229,10 @@ the Lancetta logo, the trip's name and date, the whole route on a dark map colou
 with start and finish marked, distance, door-to-door time and top speed, a bar of time per mode
 in the order travelled with the four biggest listed, and the average speed while recording.
 It is made when the trip opens (the menu says "Preparing picture…" until then) and shared as
-a PNG named `Lancetta <date> <name>.png` with an empty share title, so apps like Messages send
-just the image: the file name is for Files, Mail and AirDrop, never the message text. Saving to Photos uses `NSPhotoLibraryAddUsageDescription`.
+the PNG file `Lancetta <date> <name>.png` through `UIActivityViewController` (`FileShare`, same as
+the video): only the file goes, with no text, subject or link, so Messages sends just the image.
+The file name is for Files, Mail and AirDrop. (SwiftUI `ShareLink` typed its preview title into
+the message as text.) Saving to Photos uses `NSPhotoLibraryAddUsageDescription`.
 
 **Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 22 s (`TripVideo.swift`):
 a muted dark map framing the route, the route drawn on in each mode's colour as the replay
@@ -240,7 +242,7 @@ into 20 s but every mode run gets at least 8% of it (`TripTimeline.clock`), so a
 ride between long walks doesn't flash by; gaps between legs are skipped. The last 2 s hold on
 the finished route. It renders off the main thread with a progress bar, then plays in the sheet
 with a share button. It's shared as the file itself, `Lancetta <date> <name>.mp4`, through
-`UIActivityViewController` (`VideoShare`), with the finished route as the sheet's preview: Messages
+`UIActivityViewController` (`FileShare`), with the finished route as the sheet's preview: Messages
 sends it as a playable video with no text, and the sheet offers Save Video. (A SwiftUI `ShareLink`
 with an empty-title preview sent it as an extension-less "Video" file that Quick Look wouldn't play.)
 The MP4 is H.264, tagged Rec. 709, with its index at the front of the file.

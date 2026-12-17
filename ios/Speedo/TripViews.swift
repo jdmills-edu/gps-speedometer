@@ -304,8 +304,10 @@ struct TripDetailView: View {
                         Label("Export JSON", systemImage: "curlybraces")
                     }
                     if let picture {
-                        // Empty title: the file keeps its name, but no text is added to the message.
-                        ShareLink(item: picture, preview: SharePreview("", image: Image(uiImage: picture.image))) {
+                        // The PNG file alone, like the video: no text is added to the message.
+                        Button {
+                            FileShare.present(url: picture.url, type: .png, preview: picture.image)
+                        } label: {
                             Label("Share picture", systemImage: "photo")
                         }
                     } else {

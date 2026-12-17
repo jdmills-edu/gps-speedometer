@@ -473,7 +473,7 @@ extension TripVideo {
                  width: right - left)
         }
         guard let image = UIImage(data: png) else { throw Failure.empty }
-        return TripPicture(png: png, image: image, fileName: fileName(title, e.start, "png"))
+        return try TripPicture(png: png, image: image, fileName: fileName(title, e.start, "png"))
     }
 
     private static func duration(_ s: Double) -> String {
@@ -508,16 +508,22 @@ extension TripVideo {
     }
 }
 
-/// The trip picture for the share sheet: the PNG under a descriptive file name, and (with the
-/// empty-title SharePreview) no text added to a message.
-struct TripPicture: Transferable {
+/// The trip picture: the PNG, written to its own temporary folder as
+/// "Lancetta <date> <name>.png" so it can be shared as a file (FileShare), like the video.
+struct TripPicture {
     let png: Data
     let image: UIImage
-    let fileName: String
+    let url: URL
 
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { $0.png }
-            .suggestedFileName { $0.fileName }
+    init(png: Data, image: UIImage, fileName: String) throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Lancetta-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(fileName)
+        try png.write(to: url, options: .atomic)
+        self.png = png
+        self.image = image
+        self.url = url
     }
 
     /// Renders the picture for these legs (TripVideo.picture).
@@ -551,7 +557,7 @@ struct TripVideoSheet: View {
                     // The plain file URL, the way Photos and Files share a video: Messages sends it
                     // as a playable movie with no text, and the sheet offers Save Video.
                     Button {
-                        VideoShare.present(url: url, thumbnail: thumbnail)
+                        FileShare.present(url: url, type: .mpeg4Movie, preview: thumbnail)
                     } label: {
                         Label("Share video", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
@@ -602,16 +608,17 @@ struct TripVideoSheet: View {
     }
 }
 
-/// Shares the rendered video through UIActivityViewController as its file URL.
+/// Shares a rendered picture or video through UIActivityViewController as its file URL, with
+/// nothing else: no text, no subject, no link. The message stays empty; only the file goes.
 ///
-/// Not ShareLink with a Transferable: that hands Messages an item provider whose name comes from
-/// the SharePreview title, and with an empty title the movie arrives as "Video", with no
+/// Not ShareLink with a Transferable. A non-empty SharePreview title is typed into the message
+/// as text ("Return to Munich.png"), and an empty one makes the movie arrive as "Video", with no
 /// extension, which Quick Look won't play (it offers "Copy to VLC" instead). A file URL keeps
-/// "Lancetta <date> <name>.mp4", so Messages treats it as a video, and adds no text.
+/// "Lancetta <date> <name>.mp4/.png", so Messages sends a playable video or an inline image.
 @MainActor
-enum VideoShare {
-    static func present(url: URL, thumbnail: UIImage?) {
-        let item = VideoShareItem(url: url, thumbnail: thumbnail)
+enum FileShare {
+    static func present(url: URL, type: UTType, preview: UIImage?) {
+        let item = FileShareItem(url: url, type: type, preview: preview)
         let vc = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         guard let top = topController() else { return }
         if let pop = vc.popoverPresentationController {
@@ -621,7 +628,7 @@ enum VideoShare {
         top.present(vc, animated: true)
     }
 
-    /// The front-most view controller, i.e. the video sheet itself.
+    /// The front-most view controller (the video sheet, or the trip screen after its menu closes).
     private static func topController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first?.windows.first
@@ -631,15 +638,18 @@ enum VideoShare {
     }
 }
 
-/// The video for the share sheet: the file URL itself, typed as an MPEG-4 movie, with the
-/// finished route as the sheet's preview. The preview's title is only shown in the sheet.
-final class VideoShareItem: NSObject, UIActivityItemSource {
+/// One file for the share sheet: the file URL itself, typed (public.png / public.mpeg-4), with
+/// an empty subject. The link metadata only draws the sheet's own header (thumbnail and file
+/// name); it is not sent.
+final class FileShareItem: NSObject, UIActivityItemSource {
     let url: URL
-    let thumbnail: UIImage?
+    let type: UTType
+    let preview: UIImage?
 
-    init(url: URL, thumbnail: UIImage?) {
+    init(url: URL, type: UTType, preview: UIImage?) {
         self.url = url
-        self.thumbnail = thumbnail
+        self.type = type
+        self.preview = preview
     }
 
     func activityViewControllerPlaceholderItem(_ vc: UIActivityViewController) -> Any { url }
@@ -647,7 +657,7 @@ final class VideoShareItem: NSObject, UIActivityItemSource {
     func activityViewController(_ vc: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?) -> Any? { url }
 
     func activityViewController(_ vc: UIActivityViewController, dataTypeIdentifierForActivityType type: UIActivity.ActivityType?) -> String {
-        UTType.mpeg4Movie.identifier
+        self.type.identifier
     }
 
     func activityViewController(_ vc: UIActivityViewController, subjectForActivityType type: UIActivity.ActivityType?) -> String { "" }
@@ -657,9 +667,9 @@ final class VideoShareItem: NSObject, UIActivityItemSource {
         m.originalURL = url
         m.url = url
         m.title = url.deletingPathExtension().lastPathComponent
-        if let thumbnail {
-            m.imageProvider = NSItemProvider(object: thumbnail)
-            m.iconProvider = NSItemProvider(object: thumbnail)
+        if let preview {
+            m.imageProvider = NSItemProvider(object: preview)
+            m.iconProvider = NSItemProvider(object: preview)
         }
         return m
     }
