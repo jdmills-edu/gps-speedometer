@@ -47,6 +47,8 @@ struct SpeedActivityAttributes {
         var tripIcon: String?
         /// Where your stop is on the progress bar, 0...100; -1 when none is picked.
         var destinationProgress: Int = -1
+        /// The speed is an estimate (GPS can't give one): "timetable" or "motion"; nil for GPS.
+        var estimate: EstimateSource?
     }
 }
 
@@ -54,6 +56,16 @@ struct SpeedActivityAttributes {
 // ActivityKit is iPhone-only; the watch app uses ContentState as its message payload.
 extension SpeedActivityAttributes: ActivityAttributes {}
 #endif
+
+/// Where a speed came from when it isn't GPS (see Speedo/Estimates.swift). Shown
+/// differently everywhere: "≈", italic, dashed gauge and route, and a badge naming it.
+enum EstimateSource: String, Codable, Hashable {
+    case timetable, motion
+
+    var label: String { self == .timetable ? "Timetable" : "Motion sensors" }
+    var badge: String { self == .timetable ? "Estimate · timetable" : "Estimate · motion" }
+    var symbol: String { self == .timetable ? "calendar.badge.clock" : "gyroscope" }
+}
 
 enum LaunchPhase: String, Codable, Hashable {
     case off, waiting, ready, running, done, aborted

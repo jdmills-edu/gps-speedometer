@@ -1,6 +1,6 @@
 #!/bin/bash
 # Rides real, running trips with simulated GPS through the app's own transit code
-# (Motis.swift, TransitMatcher.swift, TransitFinder.swift), against live Transitous data.
+# (Motis.swift, TransitMatcher.swift, TransitFinder.swift, Estimates.swift), against live Transitous data.
 # Linux only (a small shim stands in for CoreLocation); on a Mac, run it in Docker:
 #
 #   docker run --rm -v "$PWD":/src -w /src swift:6.1 ios/scripts/transit-sim/run.sh TRIP LAG [TRIP LAG ...]
@@ -13,11 +13,13 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 src="$here/../../Speedo"
 build="$(mktemp -d)"
-for f in Motis TransitMatcher TransitFinder; do
+for f in Motis TransitMatcher TransitFinder DBTimetables; do
   sed -e '/^import Combine$/d' \
       -e 's/^import CoreLocation$/#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif/' \
       "$src/$f.swift" > "$build/$f.swift"
 done
+cp "$src/Estimates.swift" "$build/"
+sed -e '/^import ActivityKit$/d' "$src/../Shared/SpeedActivityAttributes.swift" > "$build/Attributes.swift"
 swiftc -swift-version 5 -O "$here/Shim.swift" "$build"/*.swift "$here/main.swift" -o "$build/transit-sim"
 if [ $# -eq 0 ]; then
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ); later=$(date -u -d '+2 min' +%Y-%m-%dT%H:%M:%SZ)

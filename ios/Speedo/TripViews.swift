@@ -38,6 +38,11 @@ private enum Fmt {
     }
 
     static func time(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
+
+    /// "the timetable", "the timetable and motion sensors".
+    static func sources(_ s: [EstimateSource]) -> String {
+        s.map { $0 == .timetable ? "the timetable" : "motion sensors" }.joined(separator: " and ")
+    }
     static func day(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
 }
 
@@ -163,7 +168,8 @@ struct TripsView: View {
             HStack {
                 ModeIcons(modes: legs.flatMap(\.modes))
                 Spacer()
-                Text("\(legs.count) legs · " + Fmt.distance(legs.map(\.distance).reduce(0, +), t.unit))
+                Text("\(legs.count) legs · " + (legs.contains(where: \.hasEstimates) ? "≈" : "")
+                     + Fmt.distance(legs.map(\.distance).reduce(0, +), t.unit))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let a = legs.first, let b = legs.last {
@@ -179,7 +185,7 @@ struct TripsView: View {
                 Text("\(Fmt.day(leg.start)) · \(Fmt.time(leg.start))–\(Fmt.time(leg.end))")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(Fmt.distance(leg.distance, t.unit)).font(.caption).foregroundStyle(.secondary)
+                Text((leg.hasEstimates ? "≈" : "") + Fmt.distance(leg.distance, t.unit)).font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 ModeIcons(modes: leg.modes)
@@ -187,9 +193,44 @@ struct TripsView: View {
                     Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if leg.hasEstimates {
+                    // Part of it was estimated without GPS.
+                    EstimatedMark()
+                }
                 Text(Fmt.duration(leg.duration)).font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// A small dashed "≈" tag: this recording has parts estimated without GPS.
+private struct EstimatedMark: View {
+    var body: some View {
+        Text("≈ est.")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(IslandColor.estimate)
+            .padding(.horizontal, 5)
+            .overlay(Capsule().strokeBorder(IslandColor.estimate, style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
+            .accessibilityLabel("Partly estimated without GPS")
+    }
+}
+
+/// Under the map: what the dashed parts of the route are.
+private struct EstimateLegend: View {
+    let sources: [EstimateSource]
+    var body: some View {
+        HStack(spacing: 8) {
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 3))
+                p.addLine(to: CGPoint(x: 28, y: 3))
+            }
+            .stroke(IslandColor.estimate, style: StrokeStyle(lineWidth: 4, dash: [6, 4]))
+            .frame(width: 28, height: 6)
+            Text("Dashed: estimated without GPS, from \(Fmt.sources(sources))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -203,6 +244,8 @@ private struct Frame {
     var speed: Double
     var travel: Travel
     var label: String?
+    /// Not GPS: an estimate (this point, or the stretch to the next).
+    var estimate: EstimateSource?
 }
 
 /// The JSON export (TripExport): written by TripStore.exportFile when Export JSON is tapped and
@@ -232,7 +275,9 @@ struct TripDetailView: View {
     @State private var camera = MapCameraPosition.automatic
     @State private var frames: [Frame] = []
     @State private var gapMarks: [Double] = []      // replay clock at each gap
-    @State private var segments: [(travel: Travel, coords: [CLLocationCoordinate2D])] = []
+    @State private var segments: [Segment] = []
+    /// Seconds of each span estimated without GPS, by "leg-span" index.
+    @State private var spanEstimates: [String: Double] = [:]
     @State private var gapLines: [[CLLocationCoordinate2D]] = []
     @State private var vt = 0.0
     @State private var playing = false
@@ -242,6 +287,13 @@ struct TripDetailView: View {
     @State private var video: TripTimeline?
     @State private var picture: TripPicture?
     private let tick = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
+
+    /// A run of the route in one mode, measured or estimated.
+    struct Segment {
+        var travel: Travel
+        var estimated: Bool
+        var coords: [CLLocationCoordinate2D]
+    }
 
     private var trip: Trip? { tripId.flatMap { id in store.trips.first { $0.id == id } } }
     private var legs: [LegSummary] {
@@ -255,6 +307,7 @@ struct TripDetailView: View {
                 map
                     .frame(height: 320)
                     .listRowInsets(EdgeInsets())
+                if !estimateSources.isEmpty { EstimateLegend(sources: estimateSources) }
                 if !frames.isEmpty { replay }
             }
             Section { stats }
@@ -355,8 +408,16 @@ struct TripDetailView: View {
     private var map: some View {
         Map(position: $camera) {
             ForEach(Array(segments.enumerated()), id: \.offset) { _, seg in
-                MapPolyline(coordinates: seg.coords)
-                    .stroke(seg.travel.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                if seg.estimated {
+                    // Estimated, not GPS: dashes in the mode's colour over a faint line.
+                    MapPolyline(coordinates: seg.coords)
+                        .stroke(seg.travel.color.opacity(0.25), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: seg.coords)
+                        .stroke(seg.travel.color, style: StrokeStyle(lineWidth: 5, lineCap: .butt, lineJoin: .round, dash: [8, 6]))
+                } else {
+                    MapPolyline(coordinates: seg.coords)
+                        .stroke(seg.travel.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                }
             }
             ForEach(Array(gapLines.enumerated()), id: \.offset) { _, line in
                 MapPolyline(coordinates: line)
@@ -391,22 +452,30 @@ struct TripDetailView: View {
             .background(.regularMaterial, in: Circle())
     }
 
-    /// Runs of the track in one mode, each its own coloured line.
-    private func makeSegments(_ frames: [Frame], _ gapMarks: [Double]) -> [(travel: Travel, coords: [CLLocationCoordinate2D])] {
-        var out: [(travel: Travel, coords: [CLLocationCoordinate2D])] = []
+    /// Runs of the track in one mode, each its own coloured line; a stretch with an estimate
+    /// at either end was estimated, and gets a run of its own.
+    private func makeSegments(_ frames: [Frame], _ gapMarks: [Double]) -> [Segment] {
+        var out: [Segment] = []
         for (i, f) in frames.enumerated() {
             let newLeg = gapMarks.contains { abs($0 - f.vt) < 0.001 } || i == 0
-            if !newLeg, var last = out.last, last.travel == f.travel {
+            let est = !newLeg && (f.estimate != nil || frames[i - 1].estimate != nil)
+            if !newLeg, var last = out.last, last.travel == f.travel, last.estimated == est {
                 last.coords.append(f.coordinate)
                 out[out.count - 1] = last
             } else {
                 // Start the new run where the last one ended, so the line is unbroken
                 // (except across a gap, which is drawn dashed).
                 let joint = (!newLeg ? out.last?.coords.last : nil)
-                out.append((f.travel, (joint.map { [$0] } ?? []) + [f.coordinate]))
+                out.append(Segment(travel: f.travel, estimated: est, coords: (joint.map { [$0] } ?? []) + [f.coordinate]))
             }
         }
         return out
+    }
+
+    /// Which estimates the legs used, timetable first.
+    private var estimateSources: [EstimateSource] {
+        let all = Set(legs.filter(\.hasEstimates).flatMap { $0.estimateSources ?? [] })
+        return [EstimateSource.timetable, .motion].filter(all.contains)
     }
 
     /// Straight dashed lines across the gaps between legs.
@@ -433,6 +502,7 @@ struct TripDetailView: View {
             f.coordinate = CLLocationCoordinate2D(latitude: f.coordinate.latitude + (g.coordinate.latitude - f.coordinate.latitude) * u,
                                                   longitude: f.coordinate.longitude + (g.coordinate.longitude - f.coordinate.longitude) * u)
             f.date = f.date.addingTimeInterval((g.date.timeIntervalSince(f.date)) * u)
+            f.estimate = f.estimate ?? g.estimate
         }
         return f
     }
@@ -444,7 +514,15 @@ struct TripDetailView: View {
                     Image(systemName: f.travel.symbol).foregroundStyle(f.travel.color)
                     Text(f.label ?? f.travel.label ?? "").lineLimit(1)
                     Spacer()
-                    Text(t.unit.format(f.speed) + " " + t.unit.rawValue).monospacedDigit()
+                    if let e = f.estimate {
+                        Image(systemName: e.symbol)
+                            .foregroundStyle(IslandColor.estimate)
+                            .accessibilityLabel("Estimated from \(Fmt.sources([e]))")
+                    }
+                    Text((f.estimate != nil ? "≈" : "") + t.unit.format(f.speed) + " " + t.unit.rawValue)
+                        .italic(f.estimate != nil)
+                        .monospacedDigit()
+                        .foregroundStyle(f.estimate != nil ? AnyShapeStyle(IslandColor.estimate) : AnyShapeStyle(.primary))
                     Text(Fmt.time(f.date)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .font(.subheadline)
@@ -491,9 +569,16 @@ struct TripDetailView: View {
         var out: [Frame] = []
         var marks: [Double] = []
         var offset = 0.0
+        var spanEst: [String: Double] = [:]
         for (i, leg) in legs.enumerated() {
             let pts = store.points(for: leg.id)
             guard let first = pts.first else { continue }
+            if leg.hasEstimates {
+                // Time estimated in each span: stretches with an estimate at either end.
+                for (a, b) in zip(pts, pts.dropFirst()) where (a.e != nil || b.e != nil) && b.t - a.t <= 15 {
+                    if let si = leg.spans.lastIndex(where: { $0.start <= b.t }) { spanEst["\(i)-\(si)", default: 0] += b.t - a.t }
+                }
+            }
             if i > 0, let last = out.last {
                 offset = last.vt + 1
                 marks.append(offset)
@@ -501,10 +586,12 @@ struct TripDetailView: View {
             for p in pts {
                 let span = leg.spans.last { $0.start <= p.t } ?? leg.spans.first
                 out.append(Frame(vt: offset + (p.t - first.t), date: p.date, coordinate: p.coordinate,
-                                 speed: Double(p.v), travel: Travel(raw: span?.travel ?? "driving"), label: span?.label))
+                                 speed: Double(p.v), travel: Travel(raw: span?.travel ?? "driving"), label: span?.label,
+                                 estimate: p.e))
             }
         }
         frames = out
+        spanEstimates = spanEst
         gapMarks = marks
         segments = makeSegments(out, marks)
         gapLines = makeGapLines()
@@ -518,12 +605,25 @@ struct TripDetailView: View {
         let moving = legs.map(\.duration).reduce(0, +)
         let total = (legs.last?.end).flatMap { e in legs.first.map { e.timeIntervalSince($0.start) } } ?? 0
         let top = legs.map(\.maxSpeed).max() ?? 0
+        let est = legs.filter(\.hasEstimates)
+        let estSeconds = est.map { $0.estimatedSeconds ?? 0 }.reduce(0, +)
+        let estDistance = est.map { $0.estimatedDistance ?? 0 }.reduce(0, +)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                stat("Distance", Fmt.distance(distance, t.unit))
+                stat("Distance", (est.isEmpty ? "" : "≈") + Fmt.distance(distance, t.unit), estimated: !est.isEmpty)
                 stat("Recorded", Fmt.duration(moving))
                 if legs.count > 1 { stat("Door to door", Fmt.duration(total)) }
-                stat("Top speed", t.unit.format(top) + " " + t.unit.rawValue)
+                // Estimates never set the top speed: say so when there were any.
+                stat(est.isEmpty ? "Top speed" : "Top speed (GPS)", t.unit.format(top) + " " + t.unit.rawValue)
+            }
+            if !est.isEmpty {
+                Label {
+                    Text("≈ \(Fmt.duration(estSeconds)) and \(Fmt.distance(estDistance, t.unit)) estimated without GPS, from \(Fmt.sources(estimateSources)): dashed on the map.")
+                } icon: {
+                    Image(systemName: estimateSources.first?.symbol ?? EstimateSource.motion.symbol)
+                }
+                .font(.caption)
+                .foregroundStyle(IslandColor.estimate)
             }
             // Time in each mode, as one bar.
             GeometryReader { geo in
@@ -553,10 +653,11 @@ struct TripDetailView: View {
         return secs.sorted { $0.value > $1.value }.map { ($0.key, $0.value, $0.value / total) }
     }
 
-    private func stat(_ label: String, _ value: String) -> some View {
+    private func stat(_ label: String, _ value: String, estimated: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).italic(estimated).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(estimated ? AnyShapeStyle(IslandColor.estimate) : AnyShapeStyle(.primary))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -606,6 +707,11 @@ struct TripDetailView: View {
                                  + (span.edited == true ? " · corrected" : ""))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            if let est = spanEstimates["\(i)-\(si)"], est >= 30 {
+                                Text("≈ \(Fmt.duration(est)) estimated without GPS")
+                                    .font(.caption.italic())
+                                    .foregroundStyle(IslandColor.estimate)
+                            }
                         }
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down")

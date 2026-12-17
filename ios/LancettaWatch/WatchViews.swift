@@ -42,6 +42,7 @@ struct SpeedPage: View {
             SpeedArc(model: model, lineWidth: 7) {
                 VStack(spacing: -4) {
                     Text(model.speedText)
+                        .italic(model.estimated)
                         .font(.system(size: 50, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -63,7 +64,9 @@ struct SpeedPage: View {
             .frame(maxHeight: .infinity)
 
             if m.running {
-                if model.live {
+                if let e = model.estimate {
+                    EstimateBadge(source: e, compact: true)
+                } else if model.live {
                     HStack {
                         stat("arrow.up.to.line", "\(model.s.maxText) \(model.s.unit)")
                         Spacer(minLength: 4)

@@ -47,6 +47,22 @@ enum IslandGallery {
             Sample(id: "08-done", title: "0–60 done: new best",
                    state: s(61, g: 4, phase: .done, launchText: "7.6 s", best: "7.6 s", newBest: true)),
             Sample(id: "09-stale", title: "GPS lost", state: s(38, g: 0), stale: true),
+            Sample(id: "10-est-timetable", title: "In a tunnel: speed from the timetable", state: {
+                var e = s(54, g: 0, hasG: false)
+                e.goodFix = false
+                e.estimate = .timetable
+                e.flightLabel = "S1 → Herrenberg"
+                e.tripIcon = "lightrail.fill"
+                e.flightRemaining = "Vaihingen ~14:32"
+                e.flightProgress = 40
+                return e
+            }()),
+            Sample(id: "11-est-motion", title: "In a tunnel: speed from motion sensors", state: {
+                var e = s(47, g: 0, hasG: false)
+                e.goodFix = false
+                e.estimate = .motion
+                return e
+            }()),
         ]
     }()
 

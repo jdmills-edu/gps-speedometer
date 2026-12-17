@@ -34,6 +34,11 @@ struct LocalFrame {
     func xy(_ c: CLLocationCoordinate2D) -> SIMD2<Double> {
         SIMD2((c.longitude - origin.longitude) * kx, (c.latitude - origin.latitude) * .pi / 180 * Self.r)
     }
+
+    func coordinate(_ p: SIMD2<Double>) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: origin.latitude + p.y / Self.r * 180 / .pi,
+                               longitude: origin.longitude + (kx == 0 ? 0 : p.x / kx))
+    }
 }
 
 /// A route in a local frame: projection onto it and distance along it.
@@ -54,6 +59,16 @@ struct LocalLine {
     static func distance(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double {
         let d = b - a
         return (d.x * d.x + d.y * d.y).squareRoot()
+    }
+
+    /// The point `along` metres down the line (clamped to its ends).
+    func point(at along: Double) -> SIMD2<Double>? {
+        guard let first = points.first else { return nil }
+        guard points.count > 1, along > 0 else { return first }
+        guard let i = cumulative.indices.dropFirst().first(where: { cumulative[$0] >= along }) else { return points.last }
+        let seg = cumulative[i] - cumulative[i - 1]
+        let u = seg > 0 ? (along - cumulative[i - 1]) / seg : 0
+        return points[i - 1] + (points[i] - points[i - 1]) * u
     }
 
     /// Distance from the line, distance along it, and its bearing there.

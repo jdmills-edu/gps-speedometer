@@ -64,6 +64,19 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// When the trip clock in the Live Activity started: Start, or Reset trip.
     private(set) var tripStart = Date()
 
+    /// The speed shown is an estimate, not GPS (Estimates.swift): from the timetable of the
+    /// vehicle you're on, or the accelerometer. Nil while GPS gives a speed.
+    @Published private(set) var estimate: SpeedEstimate?
+    /// How much of `distance` came from estimates.
+    @Published private(set) var estimatedDistance: Double = 0
+    private var estimator = SpeedEstimator()
+    private let motionFeed = MotionFeed()
+    private var estimateTimer: Timer?
+    /// The last fix with a speed worth showing, and the last fix of any kind.
+    private var lastUsableGPS: Date?
+    private var lastFixTime: Date?
+    private var lastEstimateTick: Date?
+
     /// Pro (purchased or in trial) enables background tracking and the Live Activity.
     /// Set by the app from Store.hasPro; takes effect immediately, even mid-trip.
     var proEnabled = false {
@@ -224,8 +237,14 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     var speedText: String { unit.format(speed) }
     var maxText: String { maxSpeed > 0 ? unit.format(maxSpeed) : "--" }
-    var averageText: String { movingTime > 0 ? unit.format(distance / movingTime) : "--" }
-    var distanceText: String { unit.formatDistance(distance) + " " + unit.distanceLabel }
+    var averageText: String { movingTime > 0 ? (hasEstimatedDistance ? "≈" : "") + unit.format(distance / movingTime) : "--" }
+    var distanceText: String { (hasEstimatedDistance ? "≈" : "") + unit.formatDistance(distance) + " " + unit.distanceLabel }
+    /// Part of the distance is estimated (over 10 m of it): marked "≈" wherever it shows.
+    var hasEstimatedDistance: Bool { estimatedDistance >= 10 }
+    /// "Distance · 1.2 est.": the distance cell's label, saying how much of it is estimated.
+    var distanceLabel: String {
+        hasEstimatedDistance ? "Distance · " + String(format: "%.1f", estimatedDistance / unit.metersPerDistanceUnit) + " est." : "Distance"
+    }
     var accuracyText: String { accuracy.map { "±\(Int($0.rounded())) m" } ?? "--" }
     var headingText: String {
         guard let c = course else { return "--" }
@@ -287,6 +306,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         UIApplication.shared.isIdleTimerDisabled = false
         gMeter.drop()
         launchTimer.stop()
+        stopEstimates()
         landmarks.clear()
         flights.reset()
         transit.reset()
@@ -301,6 +321,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         maxSpeed = 0
         distance = 0
         movingTime = 0
+        estimatedDistance = 0
         gMeter.resetPeaks()
         launchTimer.clearResults()
         tripStart = Date()
@@ -332,6 +353,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         message = nil
         tripStart = Date()
         UIApplication.shared.isIdleTimerDisabled = true
+        startEstimates()
         if proEnabled { startLiveActivity() }
         watch.publish(force: true)
     }
@@ -419,7 +441,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
                     s = d / dt
                     src = "Calculated"
                 }
-                if let v = s, v > 0.5, c.horizontalAccuracy < 50 {
+                // (While an estimate is showing, the estimate counts the distance.)
+                if let v = s, v > 0.5, c.horizontalAccuracy < 50, estimate == nil {
                     distance += d
                     movingTime += dt
                 }
@@ -434,8 +457,19 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         if doppler, good, let v = s { gMeter.add(t: t, v: v) } else { gMeter.drop() }
         launchTimer.update(t: t, v: s, doppler: doppler, good: good)
 
+        // A speed worth showing: a fix within 100 m whose speed GPS itself rates within
+        // 4 m/s. Otherwise (a tunnel, a train's metal roof) an estimate can take over after
+        // 3 s (tickEstimate), and a weak fix doesn't overwrite it.
+        lastFixTime = c.timestamp
+        let usable = s != nil && c.horizontalAccuracy < 100 && !(doppler && c.speedAccuracy > 4)
+        if usable, let v = s {
+            lastUsableGPS = c.timestamp
+            estimator.gps(t: c.timestamp.timeIntervalSince1970, v: v, calibrate: doppler && good && c.speedAccuracy >= 0)
+            if estimate != nil { endEstimate() }
+        }
+
         if let v = s, v < 0.3 { s = 0 } // squelch jitter when parked
-        speed = s
+        if usable || estimate == nil { speed = s }
         // With no fix in the last 5 s to compare (sparse fixes), the speed stands on its own
         // for the theme, but never sets the top speed.
         var paired = false
@@ -456,7 +490,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             walkStartDistance = nil
         }
         if paired, c.horizontalAccuracy < 50, steadySpeed > maxSpeed { maxSpeed = steadySpeed }
-        source = src
+        if estimate == nil { source = src }
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
         status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
         if proEnabled, good {
@@ -470,6 +504,76 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
                 transit.reset()
             }
         }
+    }
+
+    // MARK: Estimates without GPS
+
+    private func startEstimates() {
+        estimator = SpeedEstimator()
+        lastUsableGPS = nil
+        lastFixTime = nil
+        motionFeed.onSample = { [weak self] in self?.estimator.motion($0) }
+        motionFeed.start()
+        estimateTimer?.invalidate()
+        // Fixes stop coming in a tunnel, so the estimate runs on its own clock. (Timers keep
+        // firing in the background while location updates keep the app running.)
+        estimateTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.tickEstimate()
+        }
+    }
+
+    private func stopEstimates() {
+        estimateTimer?.invalidate()
+        estimateTimer = nil
+        motionFeed.stop()
+        motionFeed.onSample = nil
+        estimate = nil
+        lastEstimateTick = nil
+    }
+
+    private func endEstimate() {
+        estimate = nil
+        lastEstimateTick = nil
+    }
+
+    /// Every second: if GPS hasn't given a usable speed for 3 s, show an estimate (or "--").
+    private func tickEstimate() {
+        guard isRunning else { return }
+        let now = Date()
+        // No fixes at all for 5 s: don't keep saying "Good fix".
+        if let f = lastFixTime, now.timeIntervalSince(f) > 5, status == .good || status == .fair { status = .searching }
+        guard lastUsableGPS.map({ now.timeIntervalSince($0) > 3 }) ?? (lastFixTime != nil) else { return }
+        let tt = proEnabled ? transit.timetablePosition(at: now) : nil
+        let had = estimate != nil
+        // On foot there's nothing to estimate from: steps aren't a vehicle's acceleration, and
+        // walking indoors with no GPS is normal.
+        let e = travel == .walking ? nil : estimator.estimate(at: now.timeIntervalSince1970, timetable: tt?.position)
+        guard let e else {
+            if had {
+                endEstimate()
+                speed = nil
+                source = "--"
+                updateLiveActivity(force: true)
+            }
+            return
+        }
+        if let prev = lastEstimateTick {
+            let dt = min(5, now.timeIntervalSince(prev))
+            let d = e.speed * dt
+            distance += d
+            estimatedDistance += d
+            if e.speed > 0.5 { movingTime += dt }
+        }
+        lastEstimateTick = now
+        estimate = e
+        speed = e.speed < 0.3 ? 0 : e.speed
+        source = "≈ " + (e.source == .timetable ? "Timetable" : "Motion")
+        gMeter.drop()
+        if recorder.isRecording {
+            recorder.addEstimate(at: now, coordinate: e.source == .timetable ? tt?.coordinate : nil,
+                                 speed: e.speed, source: e.source, travel: travel.rawValue, label: tripLabel)
+        }
+        updateLiveActivity(force: !had)
     }
 
     // MARK: Live Activity
@@ -487,6 +591,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             gLevel: GLevel.of(gMeter.current),
             hasG: gMeter.current != nil,
             tripStart: tripStart)
+        state.estimate = estimate?.source
         if proEnabled, let next = landmarks.next {
             state.poiName = next.landmark.title
             state.poiDetail = next.detail(unit: unit)

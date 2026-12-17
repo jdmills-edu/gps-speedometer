@@ -9,6 +9,11 @@ import SwiftUI
 //   acceleration → chevrons and the g readout: green pointing up when speeding up,
 //                  red pointing down when braking, more chevrons when harder.
 // The speed number itself stays white so it is always the easiest thing to read.
+//
+// A speed that isn't GPS (an estimate from the timetable or the motion sensors, see
+// Speedo/Estimates.swift) looks different everywhere, in shape and not only colour: "≈"
+// before the number, italic digits, a dashed gauge arc and speed bar, and a badge with a
+// dashed outline naming where it came from.
 
 typealias IslandState = SpeedActivityAttributes.ContentState
 
@@ -17,9 +22,13 @@ struct IslandModel {
     let s: IslandState
     let stale: Bool
 
-    /// Fresh updates and a usable fix; otherwise everything goes grey and "--".
-    var live: Bool { !stale && s.goodFix }
-    var speedText: String { stale ? "--" : s.speedText }
+    /// Fresh updates and a usable fix (or an estimate standing in for one); otherwise
+    /// everything goes grey and "--".
+    var live: Bool { !stale && (s.goodFix || s.estimate != nil) }
+    /// Where the speed came from when it isn't GPS.
+    var estimate: EstimateSource? { stale ? nil : s.estimate }
+    var estimated: Bool { estimate != nil }
+    var speedText: String { stale ? "--" : (estimated && s.speedText != "--" ? "≈" : "") + s.speedText }
     var level: Int { live ? s.speedLevel : 0 }
     var gLevel: Int { live && s.hasG ? s.gLevel : 0 }
     var hasG: Bool { live && s.hasG }
@@ -33,7 +42,7 @@ struct IslandModel {
     }
 
     var gWord: String {
-        guard hasG else { return live ? "Waiting for g" : "No GPS" }
+        guard hasG else { return estimated ? "g needs GPS" : live ? "Waiting for g" : "No GPS" }
         switch gLevel {
         case 8...: return "Hard accel"
         case 2...: return "Speeding up"
@@ -57,6 +66,9 @@ enum IslandColor {
     static let neutral = Color(white: 0.55)
     static let gold = Color(red: 1, green: 0.8, blue: 0.2)
     static let ready = Color(red: 1, green: 0.84, blue: 0.04)
+    /// Estimate badges and estimated parts of a route's legend: a pale lilac, apart from
+    /// the speed colours and the gold used for trips.
+    static let estimate = Color(red: 0.80, green: 0.74, blue: 1.0)
 
     /// Hue stops along the gauge (fraction of full scale → hue). Past red it wraps to magenta.
     private static let stops: [(f: Double, hue: Double)] = [
@@ -112,7 +124,10 @@ struct SpeedArc<Center: View>: View {
             Circle().trim(from: 0, to: 0.75)
                 .stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             Circle().trim(from: 0, to: max(0.001, fill))
-                .stroke(model.speedColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(model.speedColor, style: model.estimated
+                        // An estimate: dashed, so it never looks like a measured speed.
+                        ? StrokeStyle(lineWidth: lineWidth, lineCap: .butt, dash: [lineWidth * 1.2, lineWidth * 0.9])
+                        : StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .opacity(model.level > 0 ? 1 : 0)
         }
         .rotationEffect(.degrees(135)) // the gap at the bottom, like a dashboard gauge
@@ -271,6 +286,7 @@ struct SpeedBar: View {
                 Capsule().fill(IslandColor.scale).opacity(model.live ? 0.22 : 0.1)
                 Capsule().fill(IslandColor.scale)
                     .mask(alignment: .leading) { Rectangle().frame(width: fill) }
+                    .mask { DashMask(on: model.estimated, dash: height * 1.6, gap: height * 0.9) }
                     .opacity(model.level > 0 ? 1 : 0)
                 if maxX > 0 {
                     Capsule().fill(Color.white)
@@ -282,6 +298,47 @@ struct SpeedBar: View {
             .frame(maxHeight: .infinity)
         }
         .frame(height: height + 6)
+    }
+}
+
+/// Solid, or (for an estimate) dashes along its length: a mask for a bar's fill.
+struct DashMask: View {
+    let on: Bool
+    var dash: CGFloat = 8
+    var gap: CGFloat = 5
+
+    var body: some View {
+        if on {
+            GeometryReader { g in
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: g.size.height / 2))
+                    p.addLine(to: CGPoint(x: g.size.width, y: g.size.height / 2))
+                }
+                .stroke(style: StrokeStyle(lineWidth: g.size.height, dash: [dash, gap]))
+            }
+        } else {
+            Rectangle()
+        }
+    }
+}
+
+/// "Estimate · timetable": says where a speed that isn't GPS came from. A dashed outline,
+/// like the gauge, so it reads without colour too.
+struct EstimateBadge: View {
+    let source: EstimateSource
+    /// Just the source ("Timetable"), where space is short.
+    var compact = false
+
+    var body: some View {
+        Label(compact ? "≈ " + source.label : source.badge, systemImage: source.symbol)
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(IslandColor.estimate)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .overlay(Capsule().strokeBorder(IslandColor.estimate, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Speed estimated from the \(source == .timetable ? "timetable" : "motion sensors"), not GPS")
     }
 }
 
@@ -322,6 +379,7 @@ struct SpeedNumber: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(model.speedText)
+                .italic(model.estimated)
                 .font(.system(size: size, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .contentTransition(.numericText())
@@ -437,6 +495,7 @@ struct IslandCompactTrailing: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(model.speedText)
+                .italic(model.estimated)
                 .font(.system(size: 17, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .contentTransition(.numericText())
@@ -456,6 +515,7 @@ struct IslandMinimal: View {
     var body: some View {
         SpeedArc(model: model, lineWidth: 2.4) {
             Text(model.speedText)
+                .italic(model.estimated)
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -474,6 +534,7 @@ struct IslandExpandedLeading: View {
                 .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: -3) {
                 Text(model.speedText)
+                    .italic(model.estimated)
                     .font(.system(size: 36, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -507,12 +568,16 @@ struct IslandExpandedBottom: View {
             SpeedBar(model: model)
             if !model.live {
                 FixWarning(model: model)
-            } else if model.s.flightLabel != nil {
-                FlightLine(model: model)
             } else {
-                TripStats(model: model)
+                if let e = model.estimate { EstimateBadge(source: e) }
+                if model.s.flightLabel != nil {
+                    FlightLine(model: model)
+                } else {
+                    TripStats(model: model)
+                }
             }
-            LandmarkLine(model: model)
+            // Where landmarks are depends on where you are: not while that's a guess.
+            if !model.estimated { LandmarkLine(model: model) }
         }
         .padding(.horizontal, 6)
         .padding(.top, 2)
@@ -534,12 +599,15 @@ struct LockScreenBanner: View {
             SpeedBar(model: model, height: 7)
             if !model.live {
                 FixWarning(model: model)
-            } else if model.s.flightLabel != nil {
-                FlightLine(model: model)
             } else {
-                TripStats(model: model)
+                if let e = model.estimate { EstimateBadge(source: e) }
+                if model.s.flightLabel != nil {
+                    FlightLine(model: model)
+                } else {
+                    TripStats(model: model)
+                }
             }
-            LandmarkLine(model: model)
+            if !model.estimated { LandmarkLine(model: model) }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 18)

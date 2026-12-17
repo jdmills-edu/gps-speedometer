@@ -201,6 +201,7 @@ struct ContentView: View {
                 SpeedArc(model: m, lineWidth: max(8, d * 0.055)) {
                     VStack(spacing: 0) {
                         Text(m.speedText)
+                            .italic(m.estimated)
                             .font(.system(size: d * 0.40, weight: .heavy, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.white)
@@ -231,6 +232,14 @@ struct ContentView: View {
             }
             SpeedBar(model: m, height: 7)
         }
+        .overlay(alignment: .topLeading) {
+            // Not GPS: say so, and where it came from, above the gauge.
+            if let e = m.estimate {
+                EstimateBadge(source: e)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.snappy, value: m.estimate)
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(InstrumentCard(model: m))
@@ -252,6 +261,7 @@ struct ContentView: View {
                 .frame(width: 46, height: 46)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(m.speedText)
+                        .italic(m.estimated)
                         .font(.system(size: 54, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
@@ -265,7 +275,9 @@ struct ContentView: View {
                     unitButton(m, size: 15)
                 }
                 Spacer(minLength: 0)
-                if t.travel == .walking {
+                if let e = m.estimate {
+                    EstimateBadge(source: e, compact: true)
+                } else if t.travel == .walking {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(t.paceText)
                             .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -313,7 +325,8 @@ struct ContentView: View {
     @ViewBuilder private var drivingStats: some View {
         Stat(label: "Max", value: t.maxText, locked: !store.hasPro) { showPaywall = true }
         Stat(label: "Average", value: t.averageText, locked: !store.hasPro) { showPaywall = true }
-        Stat(label: "Distance", value: t.distanceText, locked: !store.hasPro) { showPaywall = true }
+        Stat(label: t.distanceLabel, value: t.distanceText,
+             locked: !store.hasPro) { showPaywall = true }
         Stat(label: "Accuracy", value: t.accuracyText)
         Stat(label: "Heading", value: t.headingText)
         Stat(label: "Source", value: t.source)
@@ -690,9 +703,12 @@ private struct Stat: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else {
+                // "≈": partly or wholly estimated, styled like the estimated speed.
                 Text(value)
+                    .italic(value.hasPrefix("≈"))
                     .font(.system(.title3, design: .rounded).weight(.semibold))
                     .monospacedDigit()
+                    .foregroundStyle(value.hasPrefix("≈") ? AnyShapeStyle(IslandColor.estimate) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }

@@ -200,4 +200,67 @@ let walkEnd = tl.samples.first { $0.mode == "train" }!.vt
 let firstTrainVideo = (0...2000).map { Double($0) / 100 }.first { clk($0) >= walkEnd }!
 check(firstTrainVideo >= 0.08 * 20 - 0.05, "short modes get screen time (train starts at \(firstTrainVideo) s of 20)")
 
+// Estimates: a train into a tunnel. 2 min of GPS, 60 s timetable estimates on the route,
+// 60 s motion estimates with no position, then GPS again 2.4 km further on.
+let store7 = TripStore(directory: dir.appendingPathComponent("estimates"))
+let rec7 = TripRecorder(store: store7)
+t = t.addingTimeInterval(3600)
+let lat7 = lat
+rec7.begin(at: t)
+func gps7(_ secs: Int, speed: Double) {
+    for _ in 0..<secs {
+        t = t.addingTimeInterval(1); lat += speed / 111_000
+        rec7.add(CLLocation(coordinate: .init(latitude: lat, longitude: lon), timestamp: t), speed: speed, travel: "train", label: "S1 → Herrenberg")
+    }
+}
+gps7(120, speed: 20)
+let beforeTunnel = lat
+for _ in 0..<60 {
+    t = t.addingTimeInterval(1); lat += 20 / 111_000
+    rec7.addEstimate(at: t, coordinate: .init(latitude: lat, longitude: lon), speed: 20, source: .timetable, travel: "train", label: "S1 → Herrenberg")
+}
+let afterTimetable = lat
+for _ in 0..<60 {
+    t = t.addingTimeInterval(1); lat += 20 / 111_000
+    rec7.addEstimate(at: t, coordinate: nil, speed: 35, source: .motion, travel: "train", label: "S1 → Herrenberg") // a wrong 35 m/s
+}
+gps7(120, speed: 20)
+let tun = rec7.end(at: t)!
+let p7 = store7.points(for: tun.id)
+check(tun.hasEstimates && abs((tun.estimatedSeconds ?? 0) - 119) < 2, "leg counts 2 min estimated (\(tun.estimatedSeconds ?? -1) s)")
+let expectEst: Double = 59.0 * 20.0 + 60.0 * 35.0
+check(abs((tun.estimatedDistance ?? 0) - expectEst) < 50, "estimated distance from estimated speeds (\(Int(tun.estimatedDistance ?? -1)) m)")
+check(tun.estimateSources == [.timetable, .motion], "both sources, timetable first")
+check(tun.maxSpeed < 21, "estimated 35 m/s never sets the top speed (\(tun.maxSpeed))")
+check(TripRecorder.robustMax(p7) < 21, "robustMax skips estimated points")
+let tt7 = p7.filter { $0.e == .timetable }, mo7 = p7.filter { $0.e == .motion }
+check(tt7.count >= 10 && mo7.count >= 10, "estimated points kept (\(tt7.count) timetable, \(mo7.count) motion)")
+check(tt7.allSatisfy { $0.lat > beforeTunnel && $0.lat <= afterTimetable + 1e-9 }, "timetable points where the timetable put them")
+let firstAfter = p7.first { $0.e == nil && $0.t > mo7.last!.t }!
+check(zip(mo7, mo7.dropFirst()).allSatisfy { $0.lat < $1.lat } && mo7.last!.lat <= firstAfter.lat + 1e-9 && mo7.first!.lat >= tt7.last!.lat,
+      "motion points placed in order between the fixes either side")
+check(p7.first { $0.e == nil && $0.t > mo7.last!.t } != nil && p7.last!.e == nil, "GPS points after the tunnel")
+let gpsDist = (lat - lat7) * 111_000
+let expectDist: Double = gpsDist - 2400.0 + 59.0 * 20.0 + 60.0 * 35.0
+check(abs(tun.distance - expectDist) < 120, "distance: GPS parts + estimates, the jump back to GPS not counted twice (\(Int(tun.distance)))")
+let x7 = store7.export(legIds: [tun.id], name: nil, app: "x")!
+let j7 = try! JSONSerialization.jsonObject(with: TripExport.encoder().encode(x7)) as! [String: Any]
+let l7 = (j7["legs"] as! [[String: Any]])[0]
+check((l7["points"] as! [[String: Any]]).filter { $0["estimated"] as? String == "motion" }.count == mo7.count
+      && (l7["points"] as! [[String: Any]]).first!["estimated"] == nil, "export tags estimated points, GPS points untagged")
+check(j7["estimated_s"] as? Double != nil && l7["estimate_sources"] as? [String] == ["timetable", "motion"], "export totals")
+check(back["estimated_s"] == nil, "no estimate fields when there were none")
+let tl7 = TripTimeline(legs: [tun], points: store7.points(for:))
+check(tl7.samples.contains { $0.estimate == .motion } && tl7.samples.first!.estimate == nil, "timeline carries the estimate flag")
+// Leg ends in the tunnel: motion points carry on the way the train was going.
+rec7.begin(at: t)
+gps7(60, speed: 20)
+let endLat = lat
+for _ in 0..<30 { t = t.addingTimeInterval(1); rec7.addEstimate(at: t, coordinate: nil, speed: 20, source: .motion, travel: "train", label: nil) }
+let cut = rec7.end(at: t)!
+let pc = store7.points(for: cut.id).filter { $0.e == .motion }
+let carried: Double = (pc.last?.lat ?? 0) - endLat
+check(pc.count >= 5 && pc.allSatisfy { $0.lat > endLat } && abs(carried * 111_000 - 580) < 100,
+      "ends in a tunnel: carried on along the last course")
+
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")

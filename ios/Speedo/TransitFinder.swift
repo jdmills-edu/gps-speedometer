@@ -726,6 +726,34 @@ final class TransitFinder: ObservableObject {
         }
     }
 
+    // MARK: Timetable estimate
+
+    private var profileCache: (trip: TransitTrip, frame: LocalFrame, line: LocalLine, profile: TimetableProfile)?
+
+    /// Where the vehicle you're on should be now by its timetable (with the delay measured
+    /// while GPS was good), and how fast it should be going: for a speed when GPS has none.
+    /// Nil unless a trip is being followed and now falls within it.
+    func timetablePosition(at now: Date) -> (position: TimetableProfile.Position, coordinate: CLLocationCoordinate2D?)? {
+        guard state == .found, let trip else { return nil }
+        if profileCache?.trip != trip {
+            let shape = trip.shape.count >= 2 ? trip.shape : trip.stopovers.compactMap { $0.stop.coordinate }
+            guard let origin = shape.first, shape.count >= 2 else { return nil }
+            let frame = LocalFrame(origin)
+            let line = LocalLine(shape, frame: frame)
+            var last = 0.0
+            let stops: [TimetableProfile.Stop] = trip.stopovers.compactMap { s in
+                guard !s.cancelled, let c = s.stop.coordinate else { return nil }
+                // Never backwards along the route (a loop can project a stop onto an earlier lap).
+                last = max(last, line.project(frame.xy(c)).along)
+                return TimetableProfile.Stop(along: last, arrival: s.arrival?.timeIntervalSince1970,
+                                             departure: s.departure?.timeIntervalSince1970)
+            }
+            profileCache = (trip, frame, line, TimetableProfile(stops: stops, accel: TimetableProfile.accel(forMode: trip.mode)))
+        }
+        guard let cache = profileCache, let p = cache.profile.position(at: now.timeIntervalSince1970) else { return nil }
+        return (p, cache.line.point(at: p.along).map(cache.frame.coordinate))
+    }
+
     // MARK: Deutsche Bahn
 
     /// A German train with a number: DB's times for the last stop, the next four and yours.
