@@ -205,24 +205,12 @@ private struct Frame {
     var label: String?
 }
 
-/// The JSON export (TripExport), written only when the share sheet asks for it.
-struct TripJSONFile: Transferable {
-    let store: TripStore
-    let legIds: [UUID]
-    let name: String?
-
+/// The JSON export (TripExport): written by TripStore.exportFile when Export JSON is tapped and
+/// shared as that file (FileShare). This holds the app version stamped into it.
+enum TripJSONFile {
     static var appVersion: String {
         let info = Bundle.main.infoDictionary
         return "Lancetta \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-    }
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .json) { f in
-            guard let url = f.store.exportFile(legIds: f.legIds, name: f.name, app: appVersion) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            return SentTransferredFile(url)
-        }
     }
 }
 
@@ -299,8 +287,12 @@ struct TripDetailView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    ShareLink(item: TripJSONFile(store: store, legIds: legs.map(\.id), name: trip?.name),
-                              preview: SharePreview("\(trip?.name ?? "Recording").json", image: Image(systemName: "doc.text"))) {
+                    // The JSON file alone, like the picture and video: no text added to a message.
+                    Button {
+                        if let url = store.exportFile(legIds: legs.map(\.id), name: trip?.name, app: TripJSONFile.appVersion) {
+                            FileShare.present(url: url, type: .json, preview: nil)
+                        }
+                    } label: {
                         Label("Export JSON", systemImage: "curlybraces")
                     }
                     if let picture {

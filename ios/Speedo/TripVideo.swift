@@ -770,14 +770,15 @@ enum ShareFiles {
         try? FileManager.default.removeItem(at: root.appendingPathComponent(kind.rawValue, isDirectory: true))
     }
 
-    /// Everything shared before, and what builds up to 33 left behind (tmp/Lancetta-<uuid>/,
-    /// tmp/Lancetta <date>.json).
+    /// Everything shared before, and what builds up to 33 left behind in tmp's top level:
+    /// Lancetta-<uuid>/ folders and "Lancetta <date> <name>" .json, .mp4 and .png files.
+    /// Only the app writes to its tmp, so every "Lancetta" name there is ours.
     static func clearAll() {
         let fm = FileManager.default
         try? fm.removeItem(at: root)
         let tmp = fm.temporaryDirectory
         for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? []
-        where name.hasPrefix("Lancetta-") || (name.hasPrefix("Lancetta ") && name.hasSuffix(".json")) {
+        where name.hasPrefix("Lancetta") {
             try? fm.removeItem(at: tmp.appendingPathComponent(name))
         }
     }
