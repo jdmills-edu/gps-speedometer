@@ -44,6 +44,11 @@ re-sign it. A paid developer account ($99/year) makes it last a year.
 | `Shared/SpeedActivityAttributes.swift` | Data passed to the Live Activity, unit conversions, gauge levels |
 | `Config/*.plist` | Location permission text, background location mode, Live Activities support, widget extension point |
 
+- With **Precise Location** off for Lancetta (Settings › Lancetta › Location), iOS gives
+  positions only to within kilometres, so the fix is always "Weak". Lancetta says so on
+  Start and asks for precise location for the trip.
+- A GPS speed counts on its own accuracy (±4 m/s), not the position's: in a train the
+  position is often ±100 m or worse while the Doppler speed is fine.
 - Location keeps running in the background (blue location pill in the status bar)
   until you tap **Stop**. That is what keeps the island updating.
 - The Live Activity updates at most once a second, when a shown number changes, and

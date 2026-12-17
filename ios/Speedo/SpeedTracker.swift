@@ -77,6 +77,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     /// The last fix with a speed worth showing, and the last fix of any kind.
     private var lastUsableGPS: Date?
     private var lastFixTime: Date?
+    /// The last fix within 100 m, speed or not: GPS is there, even if it has no speed.
+    private var lastPosition: Date?
     private var lastEstimateTick: Date?
 
     /// Pro (purchased or in trial) enables background tracking and the Live Activity.
@@ -353,6 +355,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         isRunning = true
         status = .searching
         message = nil
+        checkPrecise()
         tripStart = Date()
         UIApplication.shared.isIdleTimerDisabled = true
         startEstimates()
@@ -377,9 +380,23 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
     }
 
+    private static let impreciseMessage = "Precise Location is off for Lancetta, so iOS only gives your position to within a few kilometres: always a weak fix. Turn it on in Settings › Lancetta › Location › Precise Location."
+
+    /// With Precise Location off, every fix is kilometres wide ("Weak fix" forever) and iOS
+    /// says nothing. Say so, and ask for precise location for this trip.
+    private func checkPrecise() {
+        if manager.accuracyAuthorization == .reducedAccuracy {
+            message = Self.impreciseMessage
+            manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "Speed")
+        } else if message == Self.impreciseMessage {
+            message = nil
+        }
+    }
+
     // MARK: CLLocationManagerDelegate
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if isRunning { checkPrecise() } // Precise Location switched in Settings mid-trip
         guard wantsStart else { return }
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
@@ -465,7 +482,12 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         // 4 m/s. Otherwise (a tunnel, a train's metal roof) an estimate can take over after
         // 3 s (tickEstimate), and a weak fix doesn't overwrite it.
         lastFixTime = c.timestamp
-        let usable = s != nil && c.horizontalAccuracy < 100 && !(doppler && c.speedAccuracy > 4)
+        // A Doppler speed is judged by its own accuracy: in a train the position is often
+        // ±100 m or worse while the speed is still good to ±1 m/s.
+        let usable = s != nil && (doppler && c.speedAccuracy >= 0
+                                  ? c.speedAccuracy <= 4 && c.horizontalAccuracy < 1000
+                                  : c.horizontalAccuracy < 100)
+        if c.horizontalAccuracy < 100 { lastPosition = c.timestamp }
         if usable, let v = s {
             lastUsableGPS = c.timestamp
             estimator.gps(t: c.timestamp.timeIntervalSince1970, v: v, calibrate: doppler && good && c.speedAccuracy >= 0)
@@ -521,6 +543,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         estimator = SpeedEstimator()
         lastUsableGPS = nil
         lastFixTime = nil
+        lastPosition = nil
         motionFeed.onSample = { [weak self] in self?.estimator.motion($0) }
         motionFeed.start()
         estimateTimer?.invalidate()
@@ -552,7 +575,10 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         let now = Date()
         // No fixes at all for 5 s: don't keep saying "Good fix".
         if let f = lastFixTime, now.timeIntervalSince(f) > 5, status == .good || status == .fair { status = .searching }
-        let lost = now.timeIntervalSince(lastUsableGPS ?? tripStart) > 10
+        // Lost means no speed and no position worth the name: a fix without a speed (stopped,
+        // under trees) isn't the subway.
+        let lastGPS = [lastUsableGPS, lastPosition].compactMap { $0 }.max() ?? tripStart
+        let lost = now.timeIntervalSince(lastGPS) > 10
         if lost != gpsLost { gpsLost = lost }
         if proEnabled { transit.tick(now: now, gpsLost: lost) }
         // Started underground with no fix yet: the timetable of a train picked by hand still counts.
