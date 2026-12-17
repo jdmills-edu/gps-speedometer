@@ -111,6 +111,13 @@ struct ContentView: View {
             FlightCard()
         } else if store.hasPro && (transit.trip != nil || transit.guess != nil) {
             TransitCard()
+        } else if store.hasPro && t.isRunning && t.gpsLost {
+            // No GPS (the subway): nothing can match a train, so ask. Shown on foot too:
+            // with no fixes, a train in a tunnel reads as standing still.
+            VStack(spacing: 6) {
+                if t.travel == .walking { WalkPanel() } else { AccelPanel() }
+                PickTransitButton(noGPS: true)
+            }
         } else if t.travel == .walking {
             WalkPanel() // g and 0–60 mean nothing on foot
         } else if store.hasPro && t.isRunning {

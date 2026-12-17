@@ -743,15 +743,18 @@ final class TransitFinder: ObservableObject {
 
     /// The route and every stop's place along it (nil without coordinates), for this version
     /// of the trip (rebuilt when its times change).
-    private var profileCache: (trip: TransitTrip, frame: LocalFrame, line: LocalLine, alongs: [Double?],
-                               profile: TimetableProfile)?
+    private var profileCache: (trip: TransitTrip, lag: Double, frame: LocalFrame, line: LocalLine,
+                               alongs: [Double?], profile: TimetableProfile)?
     /// The last stop where a position without GPS speed (station Wi-Fi, say) put you, and when.
     @Published private(set) var lastAnchor: (stop: String, at: Date)?
 
-    private func profile() -> (trip: TransitTrip, frame: LocalFrame, line: LocalLine, alongs: [Double?],
-                               profile: TimetableProfile)? {
-        guard state == .found, let trip else { return nil }
-        if profileCache?.trip != trip {
+    private func profile() -> (trip: TransitTrip, lag: Double, frame: LocalFrame, line: LocalLine,
+                               alongs: [Double?], profile: TimetableProfile)? {
+        // The feed's times with the delay on every stop (the shown trip only shifts the stops
+        // ahead, which would stretch the leg you're on just after a station re-times it).
+        guard state == .found, let trip = known else { return nil }
+        let delay = ((lag ?? 0) / 30).rounded() * 30
+        if profileCache?.trip != trip || profileCache?.lag != delay {
             let shape = trip.shape.count >= 2 ? trip.shape : trip.stopovers.compactMap { $0.stop.coordinate }
             guard let origin = shape.first, shape.count >= 2 else { return nil }
             let frame = LocalFrame(origin)
@@ -766,10 +769,10 @@ final class TransitFinder: ObservableObject {
             let stops: [TimetableProfile.Stop] = trip.stopovers.indices.compactMap { i in
                 let s = trip.stopovers[i]
                 guard !s.cancelled, let a = alongs[i] else { return nil }
-                return TimetableProfile.Stop(along: a, arrival: s.arrival?.timeIntervalSince1970,
-                                             departure: s.departure?.timeIntervalSince1970)
+                return TimetableProfile.Stop(along: a, arrival: s.arrival.map { $0.timeIntervalSince1970 + delay },
+                                             departure: s.departure.map { $0.timeIntervalSince1970 + delay })
             }
-            profileCache = (trip, frame, line, alongs,
+            profileCache = (trip, delay, frame, line, alongs,
                             TimetableProfile(stops: stops, accel: TimetableProfile.accel(forMode: trip.mode)))
         }
         return profileCache

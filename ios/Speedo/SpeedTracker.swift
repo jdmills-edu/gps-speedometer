@@ -69,6 +69,8 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published private(set) var estimate: SpeedEstimate?
     /// How much of `distance` came from estimates.
     @Published private(set) var estimatedDistance: Double = 0
+    /// No usable GPS for over 10 s (or none since Start): underground, or deep in a tunnel.
+    @Published private(set) var gpsLost = false
     private var estimator = SpeedEstimator()
     private let motionFeed = MotionFeed()
     private var estimateTimer: Timer?
@@ -437,7 +439,9 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             let dt = c.timestamp.timeIntervalSince(prev.timestamp)
             let d = c.distance(from: prev)
             if dt > 0 {
-                if s == nil && c.horizontalAccuracy < 30 && prev.horizontalAccuracy < 30 {
+                // (Only from fixes close together: across a gap, say from one station's
+                // Wi-Fi to the next, it's an average over minutes, not a speed.)
+                if s == nil && dt <= 5 && c.horizontalAccuracy < 30 && prev.horizontalAccuracy < 30 {
                     s = d / dt
                     src = "Calculated"
                 }
@@ -493,7 +497,12 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         if estimate == nil { source = src }
         course = (c.course >= 0 && (s ?? 0) > 0.5) ? c.course : nil
         status = c.horizontalAccuracy < 20 ? .good : c.horizontalAccuracy < 50 ? .fair : .weak
-        if proEnabled, good {
+        // Following a trip with no GPS speed (station Wi-Fi underground, a cell fix in a
+        // tunnel): the position only re-times the trip at a station; it mustn't move or stop it.
+        if proEnabled, s == nil || !good, transit.state == .found, flights.state == .off {
+            transit.anchor(c)
+        }
+        if proEnabled, good, s != nil || transit.state != .found {
             landmarks.update(location: c, course: course, speed: s ?? 0, unit: unit)
             flights.update(location: c, speed: s ?? 0, course: course,
                            forceFlight: landmarks.enabled && landmarks.modeSetting == .flight)
@@ -529,6 +538,7 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         motionFeed.onSample = nil
         estimate = nil
         lastEstimateTick = nil
+        gpsLost = false
     }
 
     private func endEstimate() {
@@ -542,7 +552,11 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         let now = Date()
         // No fixes at all for 5 s: don't keep saying "Good fix".
         if let f = lastFixTime, now.timeIntervalSince(f) > 5, status == .good || status == .fair { status = .searching }
-        guard lastUsableGPS.map({ now.timeIntervalSince($0) > 3 }) ?? (lastFixTime != nil) else { return }
+        let lost = now.timeIntervalSince(lastUsableGPS ?? tripStart) > 10
+        if lost != gpsLost { gpsLost = lost }
+        if proEnabled { transit.tick(now: now, gpsLost: lost) }
+        // Started underground with no fix yet: the timetable of a train picked by hand still counts.
+        guard lastUsableGPS.map({ now.timeIntervalSince($0) > 3 }) ?? true else { return }
         let tt = proEnabled ? transit.timetablePosition(at: now) : nil
         let had = estimate != nil
         // On foot there's nothing to estimate from: steps aren't a vehicle's acceleration, and

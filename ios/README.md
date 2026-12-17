@@ -77,6 +77,21 @@ last measured, so there's no jump), then the timetable takes over. A held train 
 thinks is moving reads 0 once the phone has been still for 10 s. With neither source, the
 speed is `--` as before. The status dot still says what GPS is doing ("Weak fix", "Searching").
 
+**The subway.** Underground there's no GPS at all, often not even on the platform, so
+nothing can tell which train you boarded. After 10 s with no usable GPS (or none since
+Start), the screen offers **No GPS · Underground? Pick your train**, even when your speed
+reads as walking. The list is the trains and buses leaving near your last fix from then until
+10 minutes from now, metro and S-Bahn first, timed from now ("Leaves in 3 min"). It needs
+the network (most metros have it; otherwise pick before you go down). Once picked:
+- the speed is the timetable estimate, and the next stop, progress bar and stop reminder
+  move along by the timetable, as GPS would move them;
+- a position without a GPS speed (station Wi-Fi, a cell fix) re-times the train when it puts
+  you at one of its stations: the train is there now, so its delay lies between now minus
+  its departure and now minus its arrival. Such fixes never move or drop the trip, and no
+  "Calculated" speed is made from fixes more than 5 s apart (that's an average over minutes);
+- motion sensors can't help: they learn from GPS, and down there there's never been any.
+  Start Lancetta on the street and they'll carry the first 30 s below.
+
 **How estimates look.** Never like GPS, and not by colour alone:
 - the number has **≈** in front and italic digits (app, Dynamic Island, Lock Screen, watch
   and its complications);
