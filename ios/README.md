@@ -234,15 +234,17 @@ the video): only the file goes, with no text, subject or link, so Messages sends
 The file name is for Files, Mail and AirDrop. (SwiftUI `ShareLink` typed its preview title into
 the message as text.) Saving to Photos uses `NSPhotoLibraryAddUsageDescription`.
 
-**Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 25.6 s (`TripVideo.swift`):
+**Make a video** (same menu) renders a 1080×1920, 30 fps MP4 of about 26 s (`TripVideo.swift`):
 a muted dark map framing the route, the route drawn on in each mode's colour as the replay
 plays, a marker with the mode's symbol, and a panel with speed (in your unit), mode and
 vehicle, time of day, distance so far and a progress bar coloured by mode. The trip is squeezed
 into 20 s but every mode run gets at least 8% of it (`TripTimeline.clock`), so a 6-minute train
 ride between long walks doesn't flash by; gaps between legs are skipped. Then the share
-picture's stats card (`statsCard`: logo, title, date, distance, door to door, top speed, time
-per mode, average) fades in over the finished route in 0.6 s and stays for 5 s, drawn on the
-video's own map so the route doesn't move. It renders off the main thread with a progress bar, then plays in the sheet
+video's own overlay (marker, title, speed panel) fades out in 0.4 s, and the share picture's
+stats card (`statsCard`: logo, title, date, distance, door to door, top speed, time per mode,
+average) fades in over the bare route in 0.6 s and stays for 5 s, drawn on the video's own map
+so the route doesn't move. The card is also the MP4's cover art (iTunes `covr`), which Finder
+and Quick Look show; Messages and Photos take the first frame instead. It renders off the main thread with a progress bar, then plays in the sheet
 with a share button. It's shared as the file itself, `Lancetta <date> <name>.mp4`, through
 `UIActivityViewController` (`FileShare`), with the stats card as the sheet's preview: Messages
 sends it as a playable video with no text, and the sheet offers Save Video. (A SwiftUI `ShareLink`

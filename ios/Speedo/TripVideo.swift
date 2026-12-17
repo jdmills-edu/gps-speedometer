@@ -17,14 +17,16 @@ enum TripVideo {
         var hold = 2.0              // the finished route stays on screen at the end (no summary)
         var unit: SpeedUnit = .kmh
         var title = "Trip"
-        /// With a summary the video ends on the share picture's stats card: it fades in over the
-        /// finished route, then stays for `cardSeconds`.
+        /// With a summary the video ends on the share picture's stats card: the video's own
+        /// overlay (marker, title, speed panel) fades out, then the card fades in over the bare
+        /// finished route and stays for `cardSeconds`. No double exposure of the two layouts.
         var summary: TripExport?
+        var overlayFade = 0.4
         var cardFade = 0.6
         var cardSeconds = 5.0
 
         /// Everything after the route has finished drawing.
-        var tail: Double { summary == nil ? hold : cardFade + cardSeconds }
+        var tail: Double { summary == nil ? hold : overlayFade + cardFade + cardSeconds }
         var totalSeconds: Double { seconds + tail }
     }
 
@@ -65,6 +67,15 @@ enum TripVideo {
         // Replaces the last video: only one is ever kept (ShareFiles).
         let url = try ShareFiles.fresh(.video).appendingPathComponent(fileName(o.title, tl.samples.first!.date, "mp4"))
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        // The closing card as the file's cover art (iTunes 'covr'): Finder, Quick Look and some
+        // players use it as the thumbnail. Messages and Photos ignore it and take the first frame.
+        if let jpeg = endCard?.jpegData(compressionQuality: 0.85) {
+            let art = AVMutableMetadataItem()
+            art.identifier = .iTunesMetadataCoverArt
+            art.dataType = kCMMetadataBaseDataType_JPEG as String
+            art.value = jpeg as NSData
+            writer.metadata = [art]
+        }
         // The index goes at the front of the file, so Messages and the like can start playing
         // (and upload) it without reading to the end first.
         writer.shouldOptimizeForNetworkUse = true
@@ -105,9 +116,11 @@ enum TripVideo {
             guard let buf else { throw Failure.writer("buffer") }
             let t = Double(f) / Double(o.fps)
             let vt = t >= o.seconds ? tl.duration : clock(t)
-            painter.draw(into: buf, vt: vt, fraction: min(1, t / o.seconds))
-            if let endCard, t >= o.seconds {
-                painter.overlay(endCard, alpha: min(1, (t - o.seconds) / o.cardFade), into: buf)
+            let u = t - o.seconds                       // time since the route finished
+            let overlay = endCard == nil || u < 0 ? 1 : max(0, 1 - u / o.overlayFade)
+            painter.draw(into: buf, vt: vt, fraction: min(1, t / o.seconds), overlay: overlay)
+            if let endCard, u > o.overlayFade {
+                painter.overlay(endCard, alpha: min(1, (u - o.overlayFade) / o.cardFade), into: buf)
             }
             if !adaptor.append(buf, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: o.fps)) {
                 throw Failure.writer(writer.error?.localizedDescription ?? "append")
@@ -228,7 +241,8 @@ enum TripVideo {
             image.draw(in: CGRect(origin: .zero, size: o.size), blendMode: .normal, alpha: CGFloat(alpha))
         }
 
-        func draw(into buf: CVPixelBuffer, vt: Double, fraction: Double) {
+        /// `overlay` (0…1) fades the marker, title and speed panel, leaving the map and route.
+        func draw(into buf: CVPixelBuffer, vt: Double, fraction: Double, overlay: Double = 1) {
             CVPixelBufferLockBaseAddress(buf, [])
             defer { CVPixelBufferUnlockBaseAddress(buf, []) }
             guard let ctx = CGContext(data: CVPixelBufferGetBaseAddress(buf),
@@ -259,6 +273,12 @@ enum TripVideo {
 
             // Start flag.
             dot(ctx, pts[0], r: 13, fill: .white, ring: UIColor(white: 0.1, alpha: 1))
+
+            guard overlay > 0 else { return }
+            // Everything from here on fades together, as one layer.
+            ctx.setAlpha(CGFloat(overlay))
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            defer { ctx.endTransparencyLayer() }
 
             // The marker: a disc in the mode's colour with its symbol.
             let c = color(m.mode)
