@@ -22,6 +22,27 @@ struct TrackPoint: Codable, Equatable {
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
 }
 
+/// Every fix iOS delivered while recording: how many, how many had no speed, and how
+/// accurate they were (counts for within 20, 50, 100 and 300 m, and worse).
+struct FixQuality: Codable, Equatable {
+    static let limits: [Double] = [20, 50, 100, 300]
+    var fixes = 0
+    var noSpeed = 0
+    var accuracy = [0, 0, 0, 0, 0]
+
+    /// Fixes worse than 50 m: "Weak fix" on screen, and not recorded.
+    var weak: Int { accuracy[2...].reduce(0, +) }
+    /// Share of fixes within 50 m, 0…1 (nil without fixes).
+    var goodShare: Double? { fixes > 0 ? Double(fixes - weak) / Double(fixes) : nil }
+
+    mutating func add(accuracy a: Double, hasSpeed: Bool) {
+        guard a >= 0 else { return }
+        fixes += 1
+        if !hasSpeed { noSpeed += 1 }
+        accuracy[Self.limits.firstIndex { a < $0 } ?? Self.limits.count] += 1
+    }
+}
+
 /// One way of travelling within a leg. `travel` is a Travel raw value ("walking", "train"…).
 struct ModeSpan: Codable, Equatable {
     var travel: String
@@ -53,6 +74,8 @@ struct LegSummary: Codable, Identifiable, Equatable {
     var estimatedDistance: Double? = nil
     /// Which estimates were used, timetable first.
     var estimateSources: [EstimateSource]? = nil
+    /// What GPS delivered during the leg, every fix counted (weak ones aren't recorded).
+    var fixQuality: FixQuality? = nil
 
     var duration: Double { end.timeIntervalSince(start) }
     var hasEstimates: Bool { (estimatedSeconds ?? 0) >= 1 }
@@ -286,6 +309,7 @@ final class TripRecorder {
     private var estSeconds = 0.0
     private var estDistance = 0.0
     private var estSources: [EstimateSource] = []
+    private var fixQuality = FixQuality()
     private var lastEstimate: Double?
     /// Motion estimates have no position: held here (with the distance covered so far)
     /// until the next point with one places them.
@@ -305,6 +329,7 @@ final class TripRecorder {
         var estSeconds: Double?
         var estDistance: Double?
         var estSources: [EstimateSource]?
+        var fixQuality: FixQuality?
     }
 
     init(store: TripStore) {
@@ -326,6 +351,7 @@ final class TripRecorder {
         estSeconds = 0
         estDistance = 0
         estSources = []
+        fixQuality = FixQuality()
         lastEstimate = nil
         pending = []
         pendingDistance = 0
@@ -334,7 +360,9 @@ final class TripRecorder {
 
     /// One fix. `travel` is the Travel raw value now; `label` the vehicle or flight, if known.
     func add(_ c: CLLocation, speed: Double, travel: String, label: String?) {
-        guard isRecording, c.horizontalAccuracy >= 0, c.horizontalAccuracy < 50 else { return }
+        guard isRecording else { return }
+        fixQuality.add(accuracy: c.horizontalAccuracy, hasSpeed: c.speed >= 0)
+        guard c.horizontalAccuracy >= 0, c.horizontalAccuracy < 50 else { return }
         let t = c.timestamp.timeIntervalSince1970
         let p = TrackPoint(t: t, lat: c.coordinate.latitude, lon: c.coordinate.longitude, v: Float(speed))
         lastEstimate = nil
@@ -457,14 +485,15 @@ final class TripRecorder {
                              first: a.points.first, last: a.points.last, revision: 1,
                              estimatedSeconds: estimated ? a.estSeconds : nil,
                              estimatedDistance: estimated ? a.estDistance : nil,
-                             estimateSources: estimated ? a.estSources : nil)
+                             estimateSources: estimated ? a.estSources : nil,
+                             fixQuality: (a.fixQuality?.fixes ?? 0) > 0 ? a.fixQuality : nil)
         store.add(leg, points: a.points)
         return leg
     }
 
     private func active() -> Active {
         Active(id: id, start: start, points: points, spans: spans, distance: distance, maxSpeed: maxSpeed,
-               estSeconds: estSeconds, estDistance: estDistance, estSources: estSources)
+               estSeconds: estSeconds, estDistance: estDistance, estSources: estSources, fixQuality: fixQuality)
     }
 
     private func flush() {
@@ -599,6 +628,15 @@ struct TripExport: Codable {
         var estimated_s: Double? = nil
         var estimated_m: Double? = nil
         var estimate_sources: [String]? = nil
+        /// Every fix iOS delivered (weak ones aren't in `points`): absent for older legs.
+        var gps: GPSQuality? = nil
+    }
+
+    struct GPSQuality: Codable {
+        var fixes: Int
+        var without_speed: Int
+        /// Fix counts by accuracy: "<20m", "<50m", "<100m", "<300m", ">=300m".
+        var accuracy: [String: Int]
     }
 
     var format = "lancetta.trip"
@@ -653,7 +691,12 @@ extension TripStore {
                          points: pts,
                          estimated_s: leg.hasEstimates ? r(leg.estimatedSeconds ?? 0, 1) : nil,
                          estimated_m: leg.hasEstimates ? r(leg.estimatedDistance ?? 0, 10) : nil,
-                         estimate_sources: leg.hasEstimates ? leg.estimateSources?.map(\.rawValue) : nil)
+                         estimate_sources: leg.hasEstimates ? leg.estimateSources?.map(\.rawValue) : nil,
+                         gps: leg.fixQuality.map { q in
+                             let names = FixQuality.limits.map { "<\(Int($0))m" } + [">=\(Int(FixQuality.limits.last!))m"]
+                             return .init(fixes: q.fixes, without_speed: q.noSpeed,
+                                          accuracy: Dictionary(uniqueKeysWithValues: zip(names, q.accuracy)))
+                         })
         }
         let gaps = self.gaps(in: legs).map {
             TripExport.Gap(from: $0.from, to: $0.to, seconds: r($0.duration, 1), straight_line_m: $0.distance.map { r($0, 1) })

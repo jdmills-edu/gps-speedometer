@@ -600,6 +600,19 @@ struct TripDetailView: View {
 
     // MARK: Stats and timeline
 
+    /// All the legs' fix counts together (nil when none recorded them).
+    private static func fixQuality(_ legs: [LegSummary]) -> FixQuality? {
+        let qs = legs.compactMap(\.fixQuality)
+        guard !qs.isEmpty else { return nil }
+        var all = FixQuality()
+        for q in qs {
+            all.fixes += q.fixes
+            all.noSpeed += q.noSpeed
+            for i in all.accuracy.indices { all.accuracy[i] += q.accuracy[i] }
+        }
+        return all
+    }
+
     private var stats: some View {
         let distance = legs.map(\.distance).reduce(0, +)
         let moving = legs.map(\.duration).reduce(0, +)
@@ -624,6 +637,13 @@ struct TripDetailView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(IslandColor.estimate)
+            }
+            if let q = Self.fixQuality(legs), let good = q.goodShare {
+                Label("GPS: \(Int((good * 100).rounded()))% of \(q.fixes) fixes within 50 m"
+                      + (q.noSpeed > 0 ? ", \(q.noSpeed) without a speed" : ""),
+                      systemImage: "location")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             // Time in each mode, as one bar.
             GeometryReader { geo in

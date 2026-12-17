@@ -481,15 +481,18 @@ final class SpeedTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         // A speed worth showing: a fix within 100 m whose speed GPS itself rates within
         // 4 m/s. Otherwise (a tunnel, a train's metal roof) an estimate can take over after
         // 3 s (tickEstimate), and a weak fix doesn't overwrite it.
-        lastFixTime = c.timestamp
+        // When fixes arrive, not their own timestamps: in the background iOS can hand them
+        // over a few seconds late, which mustn't look like GPS going away.
+        let arrived = Date()
+        lastFixTime = arrived
         // A Doppler speed is judged by its own accuracy: in a train the position is often
         // ±100 m or worse while the speed is still good to ±1 m/s.
         let usable = s != nil && (doppler && c.speedAccuracy >= 0
                                   ? c.speedAccuracy <= 4 && c.horizontalAccuracy < 1000
                                   : c.horizontalAccuracy < 100)
-        if c.horizontalAccuracy < 100 { lastPosition = c.timestamp }
+        if c.horizontalAccuracy < 100 { lastPosition = arrived }
         if usable, let v = s {
-            lastUsableGPS = c.timestamp
+            lastUsableGPS = arrived
             estimator.gps(t: c.timestamp.timeIntervalSince1970, v: v, calibrate: doppler && good && c.speedAccuracy >= 0)
             if estimate != nil { endEstimate() }
         }

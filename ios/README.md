@@ -307,6 +307,10 @@ picture and video):
   `estimated_s`, `estimated_m` and `estimate_sources` on the leg (`estimated_s` and
   `estimated_m` on the whole export too). These keys are left out when nothing was
   estimated, so version 1 readers are unaffected.
+- `gps` per leg (legs from build 39 on): every fix iOS delivered while recording, weak
+  ones included though they aren't points: `fixes`, `without_speed`, and `accuracy`
+  counts for `<20m`, `<50m`, `<100m`, `<300m` and `>=300m`. The trip view shows it as
+  "GPS: 82% of 1,204 fixes within 50 m".
 
 Times are ISO 8601 UTC, with `time_zone` for local display; distances in m, speeds in m/s.
 

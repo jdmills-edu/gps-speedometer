@@ -263,4 +263,22 @@ let carried: Double = (pc.last?.lat ?? 0) - endLat
 check(pc.count >= 5 && pc.allSatisfy { $0.lat > endLat } && abs(carried * 111_000 - 580) < 100,
       "ends in a tunnel: carried on along the last course")
 
+// Fix quality: every fix is counted, weak ones too (they're not recorded as points).
+rec7.begin(at: t)
+gps7(60, speed: 20)
+for _ in 0..<30 {
+    t = t.addingTimeInterval(1); lat += 20 / 111_000
+    rec7.add(CLLocation(coordinate: .init(latitude: lat, longitude: lon), timestamp: t, accuracy: 150, speed: -1),
+             speed: 0, travel: "train", label: nil)
+}
+gps7(30, speed: 20)
+let fq = rec7.end(at: t)!
+let q = fq.fixQuality
+check(q?.fixes == 120 && q?.weak == 30 && q?.noSpeed == 30 && q?.accuracy == [90, 0, 0, 30, 0],
+      "fix quality counts every fix (\(String(describing: q)))")
+check(store7.points(for: fq.id).count < 90, "weak fixes aren't recorded as points")
+let fqJSON = try! JSONSerialization.jsonObject(with: TripExport.encoder().encode(store7.export(legIds: [fq.id], name: nil, app: "test")!)) as! [String: Any]
+let gpsOut = ((fqJSON["legs"] as! [[String: Any]])[0]["gps"] as? [String: Any])
+check(gpsOut?["fixes"] as? Int == 120 && (gpsOut?["accuracy"] as? [String: Int])?["<300m"] == 30, "export carries gps fix quality")
+
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")
