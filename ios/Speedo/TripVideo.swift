@@ -104,7 +104,10 @@ enum TripVideo {
         writer.startSession(atSourceTime: .zero)
 
         let clock = tl.clock(videoSeconds: o.seconds)
-        let total = Int(o.totalSeconds * Double(o.fps))
+        // One hidden frame of the closing card first (1/30 s): Messages and Photos make their
+        // thumbnail from the first frame and ignore cover art, so this puts the stats there.
+        let lead = endCard == nil ? 0 : 1
+        let total = lead + Int(o.totalSeconds * Double(o.fps))
         let painter = Painter(tl: tl, pts: pts, base: base, options: o, mapRect: mapRect)
 
         for f in 0..<total {
@@ -114,7 +117,14 @@ enum TripVideo {
             var buf: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buf)
             guard let buf else { throw Failure.writer("buffer") }
-            let t = Double(f) / Double(o.fps)
+            if f < lead, let endCard {
+                painter.overlay(endCard, alpha: 1, into: buf)
+                if !adaptor.append(buf, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: o.fps)) {
+                    throw Failure.writer(writer.error?.localizedDescription ?? "append")
+                }
+                continue
+            }
+            let t = Double(f - lead) / Double(o.fps)
             let vt = t >= o.seconds ? tl.duration : clock(t)
             let u = t - o.seconds                       // time since the route finished
             let overlay = endCard == nil || u < 0 ? 1 : max(0, 1 - u / o.overlayFade)

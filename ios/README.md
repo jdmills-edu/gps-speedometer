@@ -244,7 +244,8 @@ video's own overlay (marker, title, speed panel) fades out in 0.4 s, and the sha
 stats card (`statsCard`: logo, title, date, distance, door to door, top speed, time per mode,
 average) fades in over the bare route in 0.6 s and stays for 5 s, drawn on the video's own map
 so the route doesn't move. The card is also the MP4's cover art (iTunes `covr`), which Finder
-and Quick Look show; Messages and Photos take the first frame instead. It renders off the main thread with a progress bar, then plays in the sheet
+and Quick Look show. Messages and Photos ignore that and use the first frame, so the video
+opens with one hidden frame (1/30 s) of the card. It renders off the main thread with a progress bar, then plays in the sheet
 with a share button. It's shared as the file itself, `Lancetta <date> <name>.mp4`, through
 `UIActivityViewController` (`FileShare`), with the stats card as the sheet's preview: Messages
 sends it as a playable video with no text, and the sheet offers Save Video. (A SwiftUI `ShareLink`
