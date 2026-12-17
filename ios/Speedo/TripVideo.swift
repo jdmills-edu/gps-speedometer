@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import LinkPresentation
 import MapKit
 import SwiftUI
 import UIKit
@@ -47,12 +48,19 @@ enum TripVideo {
         url = url.appendingPathComponent(fileName(o.title, tl.samples.first!.date, "mp4"))
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        // The index goes at the front of the file, so Messages and the like can start playing
+        // (and upload) it without reading to the end first.
+        writer.shouldOptimizeForNetworkUse = true
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(o.size.width),
             AVVideoHeightKey: Int(o.size.height),
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 8_000_000,
                                               AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
+            // Tagged Rec. 709 (HD video), so every player shows the same colours.
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                                        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
         ])
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -540,9 +548,11 @@ struct TripVideoSheet: View {
                     VideoPlayer(player: AVPlayer(url: url))
                         .aspectRatio(9 / 16, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
-                    // Empty title: the file keeps its name, but no text is added to the message.
-                    ShareLink(item: TripVideoFile(url: url),
-                              preview: SharePreview("", image: Image(uiImage: thumbnail ?? UIImage()))) {
+                    // The plain file URL, the way Photos and Files share a video: Messages sends it
+                    // as a playable movie with no text, and the sheet offers Save Video.
+                    Button {
+                        VideoShare.present(url: url, thumbnail: thumbnail)
+                    } label: {
                         Label("Share video", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
@@ -592,12 +602,65 @@ struct TripVideoSheet: View {
     }
 }
 
-/// The rendered video for the share sheet, under its descriptive file name; the empty-title
-/// SharePreview keeps that name out of the message text.
-struct TripVideoFile: Transferable {
-    let url: URL
+/// Shares the rendered video through UIActivityViewController as its file URL.
+///
+/// Not ShareLink with a Transferable: that hands Messages an item provider whose name comes from
+/// the SharePreview title, and with an empty title the movie arrives as "Video", with no
+/// extension, which Quick Look won't play (it offers "Copy to VLC" instead). A file URL keeps
+/// "Lancetta <date> <name>.mp4", so Messages treats it as a video, and adds no text.
+@MainActor
+enum VideoShare {
+    static func present(url: URL, thumbnail: UIImage?) {
+        let item = VideoShareItem(url: url, thumbnail: thumbnail)
+        let vc = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        guard let top = topController() else { return }
+        if let pop = vc.popoverPresentationController {
+            pop.sourceView = top.view
+            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 0, height: 0)
+        }
+        top.present(vc, animated: true)
+    }
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .mpeg4Movie) { SentTransferredFile($0.url) }
+    /// The front-most view controller, i.e. the video sheet itself.
+    private static func topController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first?.windows.first
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+}
+
+/// The video for the share sheet: the file URL itself, typed as an MPEG-4 movie, with the
+/// finished route as the sheet's preview. The preview's title is only shown in the sheet.
+final class VideoShareItem: NSObject, UIActivityItemSource {
+    let url: URL
+    let thumbnail: UIImage?
+
+    init(url: URL, thumbnail: UIImage?) {
+        self.url = url
+        self.thumbnail = thumbnail
+    }
+
+    func activityViewControllerPlaceholderItem(_ vc: UIActivityViewController) -> Any { url }
+
+    func activityViewController(_ vc: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?) -> Any? { url }
+
+    func activityViewController(_ vc: UIActivityViewController, dataTypeIdentifierForActivityType type: UIActivity.ActivityType?) -> String {
+        UTType.mpeg4Movie.identifier
+    }
+
+    func activityViewController(_ vc: UIActivityViewController, subjectForActivityType type: UIActivity.ActivityType?) -> String { "" }
+
+    func activityViewControllerLinkMetadata(_ vc: UIActivityViewController) -> LPLinkMetadata? {
+        let m = LPLinkMetadata()
+        m.originalURL = url
+        m.url = url
+        m.title = url.deletingPathExtension().lastPathComponent
+        if let thumbnail {
+            m.imageProvider = NSItemProvider(object: thumbnail)
+            m.iconProvider = NSItemProvider(object: thumbnail)
+        }
+        return m
     }
 }
