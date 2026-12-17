@@ -266,6 +266,8 @@ struct RailTrack {
     private var suppressedUntil: Date?
     private(set) var onRails = false
 
+    /// Where GPS usually goes: metros and city S-Bahn lines run in tunnels.
+    static let undergroundModes: Set<String> = ["SUBWAY", "METRO", "SUBURBAN"]
     static let roadModes: Set<String> = ["BUS", "COACH", "TRAM", "FERRY", "FUNICULAR", "AERIAL_LIFT",
                                          "AREAL_LIFT", "CABLE_CAR", "OTHER", "CAR", "WALK", "BIKE",
                                          "AIRPLANE"]
